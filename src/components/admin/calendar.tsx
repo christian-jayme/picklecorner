@@ -218,7 +218,7 @@ export function SlotDrawer({ date, courtId, m, list, booking: current, onClose }
                         <Button className="w-full" disabled={saving} onClick={() => shorten(plan, from, to)}>{saving ? "Saving" : `Take off ${lengthLabel(plan.minutes)} · refund ${formatPeso(plan.amount)}`}</Button>
                       )}
                     </ChangeTime>
-                    {!mayShorten && <p className="text-sm text-muted">It&rsquo;s the day of play, so only the owner or manager can take time off.</p>}
+                    {!mayShorten && <p className="text-sm text-muted">This day has passed, so only the owner or manager can take time off.</p>}
                   </div>
                 ) : <Button variant="outline" className="w-full" disabled={saving} onClick={() => setChanging(true)}><span className="flex items-center gap-2"><Clock className="h-4 w-4" /> Change time</span></Button>)}
                 {booking.status !== "blocked" && (mayCancel ? <Button variant="ghost" className="w-full text-danger" disabled={saving} onClick={cancel}>Cancel booking</Button> : <p className="text-sm text-muted">To cancel or refund a paid online booking, ask the owner or manager.</p>)}

@@ -179,7 +179,7 @@ export const CONTENT = {
     { q: "Do I need an account to book?", a: "No. Enter your name and mobile number, pay, and your booking QR appears right away." },
     { q: "What payment methods do you accept?", a: "QR Ph (scan with any bank or e-wallet app), GCash, Maya and debit/credit cards. Payments are confirmed automatically, so there are no screenshots to send." },
     { q: "What if I need to cancel?", a: "Cancel more than 24 hours before for a full refund. Between 2 and 24 hours, you get store credit. Less than 2 hours before, the booking is non-refundable." },
-    { q: "Can I change my time?", a: "Yes. Open Change a booking and enter your reference and mobile number. You can add time whenever the court is free. To play a shorter time, message us or call the front desk before the day you play, and we'll refund the time you take off." },
+    { q: "Can I change my time?", a: "Yes. Open Change a booking and enter your reference and mobile number. You can add time whenever the court is free. To play a shorter time, message us or call the front desk, and we'll refund the time you take off." },
     { q: "How far ahead can I book?", a: "Up to 3 months online, including a regular slot every week or every 2 weeks. For anything later or longer, message us on Messenger or call the front desk." },
     { q: "Can I rent paddles and balls?", a: "Yes. Add paddles, balls, drinks and towels during checkout and they'll be waiting at the desk." },
     { q: "Do you host open play?", a: "Yes, every Tuesday and Thursday night and weekend mornings, grouped by skill level. Join from the Open Play section." },

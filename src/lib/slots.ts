@@ -86,5 +86,5 @@ export function planChange(run: Booking[], day: Date, from: number, to: number, 
   return { kind: "shorten", totals, amount: run.reduce((n, b) => n + b.price, 0) - totals.reduce((n, t) => n + t, 0), minutes };
 }
 
-/** Time can come off a booking until the day before play. */
-export const canShorten = (date: string) => date > manilaToday();
+/** The front desk can take time off a booking until the day of play is over. */
+export const canShorten = (date: string) => date >= manilaToday();

@@ -38,7 +38,7 @@ async function run(name: string, args: Record<string, unknown>): Promise<Result>
   if (error.message.includes("court_closed")) return { error: "That slot is blocked. Reopen it first." };
   if (error.message.includes("booking_changed")) return { error: "Someone else just changed this. The page now shows the latest." };
   if (error.message.includes("needs_manager")) return { error: "To cancel or refund a paid online booking, ask the owner or manager." };
-  if (error.message.includes("too_late")) return { error: "On the day of play, only the owner or manager can take time off a booking." };
+  if (error.message.includes("too_late")) return { error: "That day has passed, so only the owner or manager can take time off this booking." };
   if (error.message.includes("not_staff")) return DENIED;
   console.error(name, error.code, error.message);
   return { error: "Couldn't save that. Please try again." };
