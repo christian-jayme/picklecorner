@@ -186,7 +186,7 @@ export async function POST(req: Request) {
         lineItems,
         customer: { name: customer.name, email: customer.email || undefined, phone: customer.mobile },
         description: `PickleCorner booking ${reference}`,
-        successUrl: `${site}/book/success?ref=${reference}`,
+        successUrl: `${site}/book/success?ref=${reference}&order=${group}`,
         cancelUrl: `${site}/book?cancelled=${reference}`,
       });
       if (supabaseConfigured) {

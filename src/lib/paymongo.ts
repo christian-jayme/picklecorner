@@ -1,10 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/**
- * PayMongo Checkout Sessions.
- * NOTE: verify field names against PayMongo's current API reference before go-live.
- */
+/** PayMongo hosted checkout: https://docs.paymongo.com/docs/payment-channels-hosted-checkout */
 const API = "https://api.paymongo.com/v1";
 
 export const paymongoConfigured = Boolean(process.env.PAYMONGO_SECRET_KEY);
@@ -57,6 +54,16 @@ export async function createCheckoutSession(opts: {
   }
   const json = await res.json();
   return { id: json.data.id as string, checkoutUrl: json.data.attributes.checkout_url as string };
+}
+
+/** The payment that cleared on a checkout, straight from PayMongo. Undefined while it's unpaid. */
+export async function findPaidPayment(sessionId: string) {
+  const res = await fetch(`${API}/checkout_sessions/${encodeURIComponent(sessionId)}`, { headers: { Authorization: authHeader(), Accept: "application/json" }, cache: "no-store" });
+  if (!res.ok) throw new Error(`PayMongo lookup failed (${res.status}): ${await res.text()}`);
+  const payments: { id: string; attributes?: { status?: string; fee?: number; source?: { type?: string } } }[] = (await res.json()).data?.attributes?.payments ?? [];
+  const paid = payments.find((p) => p.attributes?.status === "paid");
+  if (!paid) return;
+  return { id: paid.id, method: paid.attributes?.source?.type, fee: paid.attributes?.fee != null ? paid.attributes.fee / 100 : null };
 }
 
 /**

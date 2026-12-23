@@ -66,6 +66,27 @@ export async function readPlayerBookings(reference: string, mobile: string): Pro
   return (data as Row[]).flatMap(toBookings);
 }
 
+/** What one checkout paid for, ready to show as a ticket. Null when none of it is booked any more. */
+export async function readOrder(group: string) {
+  const db = supabaseAdmin();
+  const [rows, payment] = await Promise.all([
+    db.from("bookings").select("id, reference, court_id, customer_id, starts_at, ends_at, source, total, status").eq("checkout_group", group).in("status", ["confirmed", "checked_in", "completed"]).order("starts_at"),
+    db.from("payments").select("amount, method").eq("checkout_group", group).maybeSingle(),
+  ]);
+  if (rows.error || payment.error) throw new Error(`Could not load the order: ${(rows.error ?? payment.error)?.message}`);
+  if (!rows.data.length) return null;
+  const { data: customer, error } = await db.from("customers").select("full_name").eq("id", rows.data[0].customer_id).maybeSingle();
+  if (error) throw new Error(`Could not load the order: ${error.message}`);
+  const list = rows.data.flatMap((r) => toBookings({ ...r, name: customer?.full_name ?? "Player", mobile: "", method: payment.data?.method }));
+  return {
+    reference: list[0].reference,
+    name: list[0].name,
+    method: list[0].method,
+    total: Number(payment.data?.amount ?? 0),
+    slots: list.map(({ date, courtId, startMinute, endMinute }) => ({ date, courtId, startMinute, endMinute })),
+  };
+}
+
 /** Noon UTC falls on the same day in Manila, so the weekday is right wherever the server runs. */
 export const priceDay = (date: string) => new Date(`${date}T12:00:00Z`);
 

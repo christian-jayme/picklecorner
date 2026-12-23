@@ -44,7 +44,7 @@ Many local courts still take bookings by chat and check GCash screenshots by han
 
 - **No double bookings.** A Postgres exclusion constraint rejects overlapping bookings on a court, so two people paying at the same moment can't both get it. See [`0001_init.sql`](supabase/migrations/0001_init.sql).
 - **The server sets the price.** Checkout recalculates every total and never trusts the amount sent by the browser. See [`checkout/route.ts`](src/app/api/checkout/route.ts).
-- **Only a signed webhook confirms an online booking.** Signatures are checked in constant time, old events are rejected, and repeats are safe. See [`webhooks/paymongo/route.ts`](src/app/api/webhooks/paymongo/route.ts).
+- **Only PayMongo can confirm an online booking.** The server asks PayMongo whether a checkout was paid and never trusts the browser. Webhooks have their signature checked and can safely repeat. See [`settle.ts`](src/lib/settle.ts).
 - **Roles are enforced twice.** Pages check the signed-in role on the server, and row level security applies the same limits in the database. See [`auth.ts`](src/lib/auth.ts) and [`0002_staff_access.sql`](supabase/migrations/0002_staff_access.sql).
 
 ## Run it
@@ -64,7 +64,8 @@ Open [localhost:3000](http://localhost:3000). With no keys set, the app runs in 
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_staff_access.sql`, `0003_catalogue.sql`, `0004_staff_bookings.sql`, `0005_change_times.sql` and `0006_shorten_on_the_day.sql`, then `supabase/seed.sql`.
 2. Copy `.env.example` to `.env.local` and fill in the keys. Never commit that file.
 3. In Supabase, add your user under Authentication, then run the "First owner" SQL at the end of `0002_staff_access.sql`.
-4. In PayMongo, add a webhook for `checkout_session.payment.paid` that points to `/api/webhooks/paymongo`.
+4. Add your PayMongo **test** secret key (`sk_test_…`) as `PAYMONGO_SECRET_KEY`. Test payments work on localhost without a webhook.
+5. Before going live, add a webhook in PayMongo for `checkout_session.payment.paid` that points to `/api/webhooks/paymongo`, and set `PAYMONGO_WEBHOOK_SECRET`.
 
 </details>
 

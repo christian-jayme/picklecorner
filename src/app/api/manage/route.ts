@@ -54,7 +54,7 @@ export async function POST(req: Request) {
         lineItems: [{ name: `Added time · ${getCourt(booking.courtId)?.name} · ${booking.date}, now ${rangeLabel(input.from, input.to)}`, amount: plan.amount, quantity: 1 }],
         customer: { name: booking.name, phone: input.mobile },
         description: `PickleCorner booking ${input.reference}, added time`,
-        successUrl: `${site}/book/success?ref=${input.reference}`,
+        successUrl: `${site}/book/success?ref=${input.reference}&order=${group}`,
         cancelUrl: `${site}/book/manage?ref=${input.reference}`,
       });
       // Without this row the webhook can't match the payment, so don't send the player to pay

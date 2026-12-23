@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { verifyWebhookSignature } from "@/lib/paymongo";
+import { paymongoConfigured, verifyWebhookSignature } from "@/lib/paymongo";
+import { settleCheckout } from "@/lib/settle";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 
-const METHODS = ["qrph", "gcash", "paymaya", "card"];
-
 /**
- * PayMongo webhook. The ONLY place a booking becomes "confirmed".
+ * PayMongo webhook. Confirms a booking even if the player closes the page after paying.
  * Register this URL in PayMongo for `checkout_session.payment.paid`.
  */
 export async function POST(req: Request) {
@@ -14,54 +13,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
 
-  const event = JSON.parse(raw);
-  const eventId: string = event?.data?.id;
-  const type: string = event?.data?.attributes?.type;
-  const session = event?.data?.attributes?.data;
+  // PayMongo has two layouts: the older one wraps the event in `attributes` and gives it an id
+  const event = JSON.parse(raw)?.data;
+  const type: string | undefined = event?.attributes?.type ?? event?.type;
+  const session: string | undefined = (event?.attributes?.data ?? event?.data)?.id;
+  if (!type || !session) return NextResponse.json({ error: "malformed event" }, { status: 400 });
+  if (!supabaseConfigured || !paymongoConfigured) return NextResponse.json({ error: "not set up" }, { status: 503 });
 
-  if (!eventId || !type) return NextResponse.json({ error: "malformed event" }, { status: 400 });
-  if (!supabaseConfigured) return NextResponse.json({ error: "no database" }, { status: 503 });
-  const db = supabaseAdmin();
-
-  const { data: seen } = await db.from("webhook_events").select("id").eq("id", eventId).maybeSingle();
-  if (seen) return NextResponse.json({ ok: true, duplicate: true });
-
-  if (type === "checkout_session.payment.paid") {
-    const payment = session?.attributes?.payments?.[0];
-    const { data: pay, error: payErr } = await db
-      .from("payments")
-      .update({
-        status: "paid",
-        provider_payment_id: payment?.id,
-        method: METHODS.includes(payment?.attributes?.source?.type) ? payment.attributes.source.type : null,
-        fee: payment?.attributes?.fee != null ? payment.attributes.fee / 100 : null,
-        paid_at: new Date().toISOString(),
-      })
-      .eq("provider_checkout_id", session?.id)
-      .select("checkout_group")
-      .maybeSingle();
-    if (payErr || !pay) {
-      console.error("Paid checkout could not be matched", session?.id, payErr);
-      return NextResponse.json({ error: "payment not matched" }, { status: 500 }); // provider retries
+  try {
+    if (type === "checkout_session.payment.paid") {
+      const done = await settleCheckout({ session });
+      // An error answer makes PayMongo send it again later
+      if (!done) return NextResponse.json({ error: "payment not matched" }, { status: 500 });
+      if (done.outcome === "pending") return NextResponse.json({ error: "not paid yet" }, { status: 500 });
     }
-
-    // "expired" is included for players who paid just after the hold lapsed. If someone else has the
-    // slot by then, the exclusion constraint rejects this and the payment needs a manual refund.
-    const { error: bookErr } = await db
-      .from("bookings")
-      .update({ status: "confirmed", hold_expires_at: null })
-      .eq("checkout_group", pay.checkout_group)
-      .in("status", ["held", "pending_payment", "expired"]);
-    if (bookErr?.code === "23P01") {
-      console.error("PAID BUT SLOT TAKEN: refund needed for checkout group", pay.checkout_group);
-      await db.from("audit_log").insert({ action: "refund_needed", entity: "checkout_group", entity_id: pay.checkout_group });
-    } else if (bookErr) {
-      return NextResponse.json({ error: "could not confirm booking" }, { status: 500 });
-    }
-    // TODO: send confirmation email + SMS with booking QR
+    await supabaseAdmin().from("webhook_events").upsert({ id: event.id ?? `${type}:${session}`, type, payload: JSON.parse(raw) });
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "could not confirm booking" }, { status: 500 });
   }
-
-  // Recorded last: every update above is safe to repeat, so a failed attempt can be retried in full
-  await db.from("webhook_events").upsert({ id: eventId, type, payload: event });
-  return NextResponse.json({ ok: true });
 }

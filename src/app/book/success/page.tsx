@@ -1,24 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { ConfirmPayment } from "@/components/booking/confirm-payment";
 import { CourtLoader } from "@/components/ui/loaders";
-import { LinkButton } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "Payment received" };
+export const metadata: Metadata = { title: "Your booking", robots: { index: false }, referrer: "no-referrer" };
 
-async function Reference({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
-  const { ref } = await searchParams;
-  return <span className="font-mono text-ball">{ref ?? "your booking"}</span>;
-}
-
-export default function SuccessPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
+export default function SuccessPage() {
   return (
-    <main className="mx-auto flex min-h-[90vh] max-w-xl flex-col items-center justify-center gap-6 px-6 text-center">
-      <CourtLoader />
-      <h1 className="display text-5xl">Thanks! We&rsquo;re confirming your payment.</h1>
-      <p className="text-muted">
-        Keep this reference: <Suspense fallback="…"><Reference searchParams={searchParams} /></Suspense>. Your slot is confirmed as soon as PayMongo tells us the payment cleared.
-      </p>
-      <LinkButton href="/" variant="outline">Back to home</LinkButton>
+    <main className="flex min-h-[90vh] flex-col justify-center px-4 py-16 sm:px-6">
+      <Suspense fallback={<CourtLoader label="Checking your payment" />}>
+        <ConfirmPayment />
+      </Suspense>
     </main>
   );
 }
