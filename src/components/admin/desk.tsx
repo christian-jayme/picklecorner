@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from "motion/react";
 import { Plus, Search, UserCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { bookingsFor, isActive, setStatus, useStore, type Booking } from "@/lib/store";
@@ -48,6 +48,12 @@ function when(slots: Booking[]) {
   return runs.map((r) => `${getCourt(r.courtId)?.name}, ${minutesToLabel(r.from)} – ${minutesToLabel(r.to)}`).join(" · ");
 }
 
+/** "L. Mendoza, S. Aquino and 3 more" */
+function names(list: Visit[]) {
+  const first = list.slice(0, 2).map((v) => v.name).join(", ");
+  return list.length > 2 ? `${first} and ${list.length - 2} more` : first;
+}
+
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^63/, "0");
 
 export function FrontDesk() {
@@ -56,6 +62,7 @@ export function FrontDesk() {
   const [now, setNow] = useState(() => new Date());
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<Tab>("expected");
+  const [seen, setSeen] = useState<string>(); // who was missing when that list was last opened
   const [sel, setSel] = useState<{ courtId: string; m: number } | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 20_000);
@@ -72,7 +79,17 @@ export function FrontDesk() {
   const shown = term
     ? visits.filter((v) => v.name.toLowerCase().includes(term) || v.reference.toLowerCase().includes(term) || (phone.length > 3 && digits(v.mobile).includes(phone)))
     : visits.filter((v) => v.tab === tab);
-  const tabs: [Tab, string][] = [["expected", "To check in"], ["in", "Checked in"], ["missed", "Didn’t arrive"]];
+  const expected = visits.filter((v) => v.tab === "expected");
+  const here = visits.filter((v) => v.tab === "in").reverse();
+  const missed = visits.filter((v) => v.tab === "missed").reverse();
+  const missing = missed.map((v) => v.reference).join();
+  const late = expected.filter((v) => v.slots.some((b) => b.status === "confirmed" && b.startMinute < minute && b.startMinute + 60 > minute)).length;
+  const next = expected[0]?.slots.find((b) => b.status === "confirmed");
+  const show = (t: Tab) => {
+    setTab(t);
+    setQ("");
+    if (t === "missed") setSeen(missing);
+  };
 
   const checkIn = (v: Visit) => {
     v.slots.filter((b) => b.status === "confirmed" || b.status === "no_show").forEach((b) => setStatus(b.id, "checked_in", staff.name));
@@ -110,19 +127,22 @@ export function FrontDesk() {
       </div>
 
       <Panel className="mt-4">
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-[1.6fr_1fr_1fr]" role="group" aria-label="Show bookings">
+          <Glance main label="To check in" count={expected.length} on={!term && tab === "expected"} onClick={() => show("expected")}>
+            {late ? <span className="font-medium">{late} running late</span> : next ? `Next: ${expected[0].name}, ${minutesToLabel(next.startMinute)}` : "All done for today"}
+          </Glance>
+          <Glance label="Checked in" tone="success" count={here.length} on={!term && tab === "in"} onClick={() => show("in")}>
+            {here.length ? names(here) : "Nobody yet"}
+          </Glance>
+          {/* Keeps pulsing until someone opens the list, and again when a new name joins it */}
+          <Glance label="Didn’t arrive" tone="warn" pulse={missed.length > 0 && tab !== "missed" && seen !== missing} count={missed.length} on={!term && tab === "missed"} onClick={() => show("missed")}>
+            {missed.length ? names(missed) : "Nobody missing"}
+          </Glance>
+        </div>
         <div className="relative">
           <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input type="search" aria-label="Find a booking" placeholder="Name, mobile or booking reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-14 !pl-11 text-lg" />
         </div>
-        {!term && (
-          <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Show bookings">
-            {tabs.map(([k, label]) => (
-              <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={cn("h-10 rounded-lg px-4 text-sm transition-colors", tab === k ? "bg-ball text-ink" : "text-muted hairline hover:text-cream")}>
-                {label} <span className="tabular-nums opacity-70">{visits.filter((v) => v.tab === k).length}</span>
-              </button>
-            ))}
-          </div>
-        )}
         <ul className="mt-3 divide-y divide-line">
             {shown.map((v) => {
               const next = v.slots.find((b) => b.status === "confirmed");
@@ -149,5 +169,35 @@ export function FrontDesk() {
         {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} booking={list.find((b) => b.courtId === sel.courtId && b.startMinute === sel.m)} onClose={() => setSel(null)} />}
       </AnimatePresence>
     </>
+  );
+}
+
+const TONES = {
+  success: { text: "text-success", dot: "bg-success", idle: "border-success/25 bg-success/5 hover:border-success/60", on: "border-success bg-success/15" },
+  warn: { text: "text-warn", dot: "bg-warn", idle: "border-warn/25 bg-warn/5 hover:border-warn/60", on: "border-warn bg-warn/15" },
+};
+
+/** One group of today's bookings: how many, and who. Opens that list. */
+function Glance({ label, count, on, onClick, children, main, tone = "success", pulse }: { label: string; count: number; on: boolean; onClick: () => void; children: ReactNode; main?: boolean; tone?: keyof typeof TONES; pulse?: boolean }) {
+  const t = TONES[tone];
+  return (
+    <button
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn("min-w-0 rounded-xl border p-4 text-left transition-colors", main ? cn("col-span-2 lg:col-span-1", on ? "border-ball bg-ball text-ink" : "border-ball/40 bg-ball/10 hover:border-ball") : !count ? "border-line text-muted hover:border-line-strong" : on ? t.on : t.idle)}
+    >
+      <span className="flex items-center gap-2.5 text-sm">
+        {!main && count > 0 && (
+          <span aria-hidden className="relative h-2 w-2 shrink-0">
+            {pulse && <span className={cn("absolute inset-0 animate-ring rounded-full", t.dot)} />}
+            <span className={cn("absolute inset-0 rounded-full", t.dot)} />
+          </span>
+        )}
+        {label}
+      </span>
+      {/* A new key replays the pop whenever the number changes */}
+      <span key={count} className={cn("mt-1 block origin-left animate-pop font-medium tabular-nums tracking-[-0.03em]", main ? "text-4xl" : "text-3xl", !main && count > 0 && t.text)}>{count}</span>
+      <span className={cn("mt-1 block truncate text-sm", !(main && on) && "text-muted")}>{children}</span>
+    </button>
   );
 }

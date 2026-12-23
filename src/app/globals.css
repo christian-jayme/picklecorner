@@ -17,6 +17,7 @@
   --color-court: #1f4d3a;
   --color-success: #4ade80;
   --color-danger: #f87171;
+  --color-warn: #fbbf24;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-geist-sans), sans-serif;
@@ -26,10 +27,19 @@
   --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
 
   --animate-shimmer: shimmer 2.2s linear infinite;
+  --animate-ring: ring 2.4s var(--ease-out-expo) infinite;
+  --animate-pop: pop 0.5s var(--ease-out-expo);
 
   @keyframes shimmer {
     from { background-position: 200% 0; }
     to { background-position: -200% 0; }
+  }
+  @keyframes ring {
+    from { transform: scale(1); opacity: 0.7; }
+    70%, to { transform: scale(3); opacity: 0; }
+  }
+  @keyframes pop {
+    from { transform: scale(1.35); }
   }
 }
 
