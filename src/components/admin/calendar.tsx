@@ -67,8 +67,8 @@ export function CalendarBoard() {
             {COURTS.map((c) => <span key={c.id}>{c.name}</span>)}
           </div>
           {HOURS.map((m) => (
-            <div key={m} className="grid grid-cols-[4rem_repeat(4,1fr)] items-center gap-1.5">
-              <span className="text-xs text-muted">{minutesToLabel(m)}</span>
+            <div key={m} className="group grid grid-cols-[4rem_repeat(4,1fr)] items-center gap-1.5 rounded-xl transition-colors hover:bg-ball/[0.07] has-[:focus-visible]:bg-ball/[0.07]">
+              <span className="pl-2 text-xs text-muted transition-colors group-hover:font-medium group-hover:text-ball group-has-[:focus-visible]:text-ball">{minutesToLabel(m)}</span>
               {COURTS.map((c) => {
                 const b = at(c.id, m);
                 return (
