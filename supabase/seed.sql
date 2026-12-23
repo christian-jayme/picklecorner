@@ -18,10 +18,10 @@ insert into rate_rules (label, weekdays, start_minute, end_minute, price_per_hou
 insert into promotions (name, kind, value, weekdays, start_minute, end_minute, banner_text) values
   ('Sunrise Rally', 'percent', 20, '{1,2,3,4,5}', 360, 480, 'Sunrise Rally: 20% off weekday courts, 6–8 AM');
 
-insert into promo_codes (code, description, kind, value, min_spend, max_discount, usage_limit) values
-  ('FIRSTSERVE', '₱150 off your first booking', 'fixed', 150, 500, null, 1000),
-  ('BARKADA15', '15% off 3+ court-hours', 'percent', 15, 1500, 600, null),
-  ('HOLIDINK', '10% off over the holidays', 'percent', 10, 0, null, null)
+insert into promo_codes (code, description, kind, value, min_spend, max_discount, usage_limit, ends_at, is_public) values
+  ('FIRSTSERVE', '₱150 off your first booking', 'fixed', 150, 500, null, 1000, null, true),
+  ('BARKADA15', '15% off 3+ court-hours', 'percent', 15, 1500, 600, null, null, false),
+  ('HOLIDINK', '10% off over the holidays', 'percent', 10, 0, null, null, '2027-01-06 23:59:59+08', false)
 on conflict (code) do nothing;
 
 insert into addons (id, name, price, unit) values

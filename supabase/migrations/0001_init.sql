@@ -1,5 +1,5 @@
 -- PickleCorner initial schema
--- Run first, then 0002_staff_access.sql, then seed.sql.
+-- Run first, then the other migrations in order, then seed.sql.
 
 create extension if not exists btree_gist with schema extensions;
 create extension if not exists pgcrypto with schema extensions;
