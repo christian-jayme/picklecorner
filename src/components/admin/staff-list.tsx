@@ -5,6 +5,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import { addStaff, resetPassword, updateStaff, type Result } from "@/app/admin/staff/actions";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { update, useStore } from "@/lib/store";
 import { ROLES, type Role, type StaffAccount } from "@/lib/staff";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,7 @@ export function DemoStaffList() {
 
 const BLANK = { name: "", email: "", role: "front_desk" as Role, password: "" };
 const roles = Object.keys(ROLES) as Role[];
+const roleOptions = roles.map((value) => ({ value, label: ROLES[value].label }));
 
 function StaffList({ staff, actions }: { staff: StaffAccount[]; actions: Actions }) {
   const { staff: me, demo } = useStaff();
@@ -73,7 +75,7 @@ function StaffList({ staff, actions }: { staff: StaffAccount[]; actions: Actions
           <label className="block text-sm"><span className="mb-2 block text-muted">Name</span><input required maxLength={80} autoComplete="off" className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label className="block text-sm"><span className="mb-2 block text-muted">Email</span><input required type="email" autoComplete="off" className="field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label className="block text-sm"><span className="mb-2 block text-muted">Role</span>
-            <select className="field" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{roles.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}</select>
+            <Select value={form.role} onChange={(role) => setForm({ ...form, role })} options={roleOptions} />
           </label>
           {!demo && <label className="block text-sm"><span className="mb-2 block text-muted">First password (10+ characters)</span><input required type="password" minLength={10} maxLength={72} autoComplete="new-password" className="field" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>}
           <Button type="submit" loading={pending} className="h-12">Add</Button>
@@ -96,9 +98,7 @@ function StaffList({ staff, actions }: { staff: StaffAccount[]; actions: Actions
                   </span>
                   {self ? <span className="text-sm text-muted">{ROLES[s.role].label}</span> : (
                     <span className="flex items-center gap-3">
-                      <select aria-label={`${s.name}'s role`} className="field !w-48" disabled={pending} value={s.role} onChange={(e) => run(() => actions.change(s.id, { role: e.target.value as Role }), `${s.name} is now ${ROLES[e.target.value as Role].label}`)}>
-                        {roles.map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}
-                      </select>
+                      <Select aria-label={`${s.name}'s role`} className="!w-48" disabled={pending} value={s.role} onChange={(role) => run(() => actions.change(s.id, { role }), `${s.name} is now ${ROLES[role].label}`)} options={roleOptions} />
                       {actions.reset && <button aria-label={`Set a new password for ${s.name}`} title="Set a new password" onClick={() => { setPassword(""); setResetting(resetting === s.id ? undefined : s.id); }} className="grid h-10 w-10 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-cream"><KeyRound className="h-4 w-4" /></button>}
                       <Toggle on={s.active} label={`${s.name} can log in`} onChange={(active) => !pending && run(() => actions.change(s.id, { active }), `${s.name} ${active ? "can log in again" : "can no longer log in"}`)} />
                     </span>

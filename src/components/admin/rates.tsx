@@ -5,6 +5,7 @@ import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { rateClash } from "@/lib/pricing";
 import { update, useStore } from "@/lib/store";
 import { cn, dayLabel, minutesToLabel } from "@/lib/utils";
@@ -21,6 +22,8 @@ const isOn = (r: { active?: boolean }) => r.active !== false;
 const DAYS = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
 const { open, close } = VENUE.hours;
 const TIMES = Array.from({ length: (close - open) / 60 + 1 }, (_, i) => open + i * 60);
+const TIME_OPTIONS = TIMES.map((value) => ({ value, label: minutesToLabel(value) }));
+const COURT_OPTIONS = [{ value: null, label: "All courts" }, ...COURTS.map((c) => ({ value: c.id, label: `${c.name} only` }))];
 
 /** What's wrong with a category, if anything. Switched-off ones only need a name. */
 function problem(r: Draft, all: Draft[]): string | undefined {
@@ -152,22 +155,15 @@ function Details({ row, onChange, onDelete }: { row: Draft; onChange: (p: Partia
       </label>
       <label className="block">
         <span className="mb-2 block text-muted">From</span>
-        <select className="field" value={row.startMinute} onChange={(e) => onChange({ startMinute: Number(e.target.value) })}>
-          {TIMES.slice(0, -1).map((m) => <option key={m} value={m}>{minutesToLabel(m)}</option>)}
-        </select>
+        <Select value={row.startMinute} onChange={(startMinute) => onChange({ startMinute })} options={TIME_OPTIONS.slice(0, -1)} />
       </label>
       <label className="block">
         <span className="mb-2 block text-muted">Until</span>
-        <select className="field" value={row.endMinute} onChange={(e) => onChange({ endMinute: Number(e.target.value) })}>
-          {TIMES.slice(1).map((m) => <option key={m} value={m}>{minutesToLabel(m)}</option>)}
-        </select>
+        <Select value={row.endMinute} onChange={(endMinute) => onChange({ endMinute })} options={TIME_OPTIONS.slice(1)} />
       </label>
       <label className="block">
         <span className="mb-2 block text-muted">Courts</span>
-        <select className="field" value={row.courtId ?? ""} onChange={(e) => onChange({ courtId: e.target.value || null })}>
-          <option value="">All courts</option>
-          {COURTS.map((c) => <option key={c.id} value={c.id}>{c.name} only</option>)}
-        </select>
+        <Select value={row.courtId ?? null} onChange={(courtId) => onChange({ courtId })} options={COURT_OPTIONS} />
       </label>
       <fieldset className="sm:col-span-2 xl:col-span-3">
         <legend className="mb-2 text-muted">Days</legend>

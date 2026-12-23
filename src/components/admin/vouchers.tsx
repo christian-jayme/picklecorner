@@ -6,6 +6,7 @@ import { Copy, Pencil, Shuffle, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { promoStatus, type PromoStatus } from "@/lib/pricing";
 import { update, useStore } from "@/lib/store";
 import { bookingReference, cn, formatPeso, toISODate } from "@/lib/utils";
@@ -13,6 +14,7 @@ import type { PromoCode } from "@/lib/venue";
 import { Panel, Toggle } from "./shell";
 
 const BLANK = { code: "", kind: "percent" as PromoCode["kind"], value: "", minSpend: "", maxDiscount: "", limited: false, limit: "", expires: false, endsAt: "", public: false };
+const KINDS: { value: PromoCode["kind"]; label: string }[] = [{ value: "percent", label: "Percent off" }, { value: "fixed", label: "Pesos off" }];
 type Form = typeof BLANK;
 
 const STATUS: Record<PromoStatus, { label: string; cls: string }> = {
@@ -106,7 +108,7 @@ export function Vouchers() {
               {!editing && <button type="button" aria-label="Generate a random code" title="Generate a random code" onClick={() => set({ code: bookingReference().replace("PC-", "PC") })} className="grid w-12 shrink-0 place-items-center rounded-lg hairline text-muted hover:text-cream"><Shuffle className="h-4 w-4" /></button>}
             </span>
           </div>
-          <Field label="Type"><select className="field" value={form.kind} onChange={(e) => set({ kind: e.target.value as PromoCode["kind"] })}><option value="percent">Percent off</option><option value="fixed">Pesos off</option></select></Field>
+          <Field label="Type"><Select value={form.kind} onChange={(kind) => set({ kind })} options={KINDS} /></Field>
           <Field label={form.kind === "percent" ? "Percent off" : "Amount off (₱)"}><input type="number" min={1} className="field" value={form.value} onChange={(e) => set({ value: e.target.value })} /></Field>
           <Field label="Minimum spend (₱, optional)"><input type="number" min={0} className="field" value={form.minSpend} onChange={(e) => set({ minSpend: e.target.value })} /></Field>
         </div>

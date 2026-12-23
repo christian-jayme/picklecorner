@@ -6,6 +6,7 @@ import { Ban, ChevronLeft, ChevronRight, Search, UserCheck, UserX, X } from "luc
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { priceForSlot } from "@/lib/pricing";
 import { addBookings, bookingsFor, isActive, setStatus, useStore, type Booking, type Method } from "@/lib/store";
 import { bookingReference, cn, formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
@@ -13,6 +14,7 @@ import { COURTS, VENUE, getCourt } from "@/lib/venue";
 import { PageHead, useStaff } from "./shell";
 
 const HOURS = Array.from({ length: (VENUE.hours.close - VENUE.hours.open) / 60 }, (_, i) => VENUE.hours.open + i * 60);
+const METHODS = (["Cash", "GCash", "Maya", "QR Ph", "Card"] as Method[]).map((value) => ({ value, label: value }));
 const LOOK: Record<Booking["status"], { label: string; cls: string }> = {
   confirmed: { label: "Paid", cls: "bg-indigo-soft/25 border-indigo-soft/50" },
   checked_in: { label: "Checked in", cls: "bg-success/15 border-success/40" },
@@ -151,7 +153,7 @@ export function SlotDrawer({ date, courtId, m, booking, onClose }: { date: Date;
             <label className="block text-sm"><span className="mb-2 block text-muted">Player name</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className="block text-sm"><span className="mb-2 block text-muted">Mobile (optional)</span><input type="tel" className="field" value={mobile} onChange={(e) => setMobile(e.target.value)} /></label>
             <label className="block text-sm"><span className="mb-2 block text-muted">Paid with</span>
-              <select className="field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{["Cash", "GCash", "Maya", "QR Ph", "Card"].map((x) => <option key={x}>{x}</option>)}</select>
+              <Select value={method} onChange={setMethod} options={METHODS} />
             </label>
             <Button type="submit" className="w-full">{`Save walk-in · ${formatPeso(price)}`}</Button>
             <Button type="button" variant="outline" className="w-full" onClick={() => create(true)}><span className="flex items-center gap-2"><Ban className="h-4 w-4" /> Block this slot</span></Button>

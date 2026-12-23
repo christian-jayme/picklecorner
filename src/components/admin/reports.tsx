@@ -7,8 +7,11 @@ import { groupRevenue, lastDays, sumRevenue, utilization } from "@/lib/metrics";
 import { formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { BarList, Heatmap, RevenueBars } from "./charts";
 import { PageHead, Panel } from "./shell";
+
+const PERIODS = [7, 30, 90].map((value) => ({ value, label: `Last ${value} days` }));
 
 // Quote every cell, and defuse values a spreadsheet would run as a formula
 const cell = (v: string | number) => {
@@ -40,11 +43,7 @@ export function Reports() {
   return (
     <>
       <PageHead title="Reports">
-        <select aria-label="Period" className="field !h-11 !w-auto" value={range} onChange={(e) => setRange(Number(e.target.value))}>
-          <option value={7}>Last 7 days</option>
-          <option value={30}>Last 30 days</option>
-          <option value={90}>Last 90 days</option>
-        </select>
+        <Select aria-label="Period" className="!h-11 !w-44" value={range} onChange={setRange} options={PERIODS} />
         <Button variant="outline" onClick={exportCsv}><span className="flex items-center gap-2"><Download className="h-4 w-4" /> Export CSV</span></Button>
       </PageHead>
       <div className="grid gap-4 sm:grid-cols-3">
