@@ -32,6 +32,12 @@ export function dayLabel(d: number[]) {
   return [...d].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((x) => DAY_NAMES[x]).join(", ");
 }
 
+/** Philippine numbers as 09171234567, so one player isn't saved twice. Others keep their digits. */
+export function localMobile(v: string) {
+  const plain = v.replace(/[^\d+]/g, "");
+  return plain.replace(/^\+?63(?=9\d{9}$)/, "0");
+}
+
 export function toISODate(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

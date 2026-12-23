@@ -73,9 +73,9 @@ export function AdminShell({ staff, demo, children }: { staff: Staff; demo: bool
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">
-        <p className="mb-8 rounded-xl bg-ball/10 px-4 py-3 text-sm text-ball">
-          {demo ? <>Demo, viewing as {ROLES[staff.role].label}. Bookings are samples and changes save in this browser only.</> : <>Bookings, reports and landing page text are still samples saved in this browser. Prices, vouchers and staff accounts are real.</>}
-        </p>
+        {(demo || path === "/admin/content") && <p className="mb-8 rounded-xl bg-ball/10 px-4 py-3 text-sm text-ball">
+          {demo ? <>Demo, viewing as {ROLES[staff.role].label}. Bookings are samples and changes save in this browser only.</> : <>Changes to the landing page save in this browser only for now, so players won&rsquo;t see them yet.</>}
+        </p>}
         <ClientOnly>{children}</ClientOnly>
       </main>
     </div>
@@ -94,6 +94,18 @@ export function useSave() {
       if (after) start(after);
     });
   return [saving, save] as const;
+}
+
+/** Shown while bookings load, and when they can't be refreshed. */
+export function BookingsNotice({ ready, error, retry }: { ready: boolean; error?: string; retry: () => void }) {
+  if (error) return (
+    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">
+      <span>{error}{ready && " What you see may be out of date."}</span>
+      <button onClick={retry} className="font-medium underline underline-offset-4">Try again</button>
+    </div>
+  );
+  if (ready) return null;
+  return <div role="status" aria-label="Loading bookings" className="space-y-4">{[28, 72].map((h) => <div key={h} className="skeleton rounded-xl" style={{ height: h * 4 }} />)}</div>;
 }
 
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {

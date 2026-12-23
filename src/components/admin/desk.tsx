@@ -3,14 +3,14 @@
 import { AnimatePresence } from "motion/react";
 import { ChevronDown, ChevronRight, Plus, Search, UserCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { bookingsFor, isActive, setStatus, useStore, type Booking } from "@/lib/store";
+import { slotAt, type Booking } from "@/lib/store";
 import { cn, minutesToLabel, toISODate } from "@/lib/utils";
 import { COURTS, VENUE, getCourt } from "@/lib/venue";
 import { SlotDrawer } from "./calendar";
 import { Clock } from "./clock";
-import { PageHead, Panel, useStaff } from "./shell";
+import { BookingsNotice, PageHead, Panel } from "./shell";
+import { useBookingActions, useBookings } from "./use-bookings";
 
 type Tab = "expected" | "in" | "missed";
 const TITLES: Record<Tab, string> = { expected: "To check in", in: "Checked in", missed: "Didn’t arrive" };
@@ -27,7 +27,7 @@ interface Visit {
 
 function toVisits(list: Booking[], minute: number): Visit[] {
   const groups = new Map<string, Booking[]>();
-  for (const b of list) if (b.status !== "blocked") groups.set(b.reference, [...(groups.get(b.reference) ?? []), b]);
+  for (const b of list) if (b.status !== "blocked" && b.status !== "held") groups.set(b.reference, [...(groups.get(b.reference) ?? []), b]);
   return [...groups.values()]
     .map((group) => {
       const slots = group.sort((a, b) => a.startMinute - b.startMinute);
@@ -58,8 +58,6 @@ function names(list: Visit[]) {
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^63/, "0");
 
 export function FrontDesk() {
-  const s = useStore();
-  const { staff } = useStaff();
   const [now, setNow] = useState(() => new Date());
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<Tab>("expected");
@@ -72,7 +70,8 @@ export function FrontDesk() {
 
   const minute = now.getHours() * 60 + now.getMinutes();
   const hour = Math.floor(minute / 60) * 60;
-  const list = bookingsFor(now, s).filter(isActive);
+  const { list, ready, error, retry } = useBookings(toISODate(now));
+  const { saving, mark } = useBookingActions();
   const visits = toVisits(list, minute);
   const term = q.trim().toLowerCase();
   const phone = digits(q);
@@ -93,24 +92,26 @@ export function FrontDesk() {
   };
 
   const checkIn = (v: Visit) => {
-    v.slots.filter((b) => b.status === "confirmed" || b.status === "no_show").forEach((b) => setStatus(b.id, "checked_in", staff.name));
-    toast.success(`${v.name} checked in · ${when(v.slots)}`);
-    setQ("");
+    const slots = v.slots.filter((b) => b.status === "confirmed" || b.status === "no_show");
+    mark(slots, "checked_in", `${v.name} checked in · ${when(slots)}`, () => setQ(""));
   };
 
   return (
     <>
       <PageHead title="Front desk"><Clock /></PageHead>
+      <BookingsNotice ready={ready} error={error} retry={retry} />
+      {ready && <>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {COURTS.map((c) => {
-          const at = (m: number) => list.find((b) => b.courtId === c.id && b.startMinute === m);
+          const at = (m: number) => slotAt(list, c.id, m);
           const b = minute >= open ? at(hour) : undefined;
           let until = hour + 60;
           while (until < close && (b ? at(until)?.reference === b.reference : !at(until))) until += 60;
           const state = minute < open ? { text: "Closed", cls: "text-muted", sub: `Opens at ${minutesToLabel(open)}` }
             : !b ? { text: "Free", cls: "text-success", sub: until >= close ? "Until closing" : `Until ${minutesToLabel(until)}` }
             : b.status === "blocked" ? { text: "Blocked", cls: "text-muted", sub: `Until ${minutesToLabel(until)}` }
+            : b.status === "held" ? { text: "Being booked", cls: "text-muted", sub: "A player is paying online now" }
             : { text: b.name, cls: "", sub: `${b.status === "checked_in" ? "Playing" : b.status === "no_show" ? "No-show" : "Not here yet"} · until ${minutesToLabel(until)}` };
           return (
             <Panel key={c.id} className="flex flex-col p-5">
@@ -161,16 +162,17 @@ export function FrontDesk() {
                     </span>
                     <span className="mt-0.5 block text-sm text-muted">{when(v.slots)}</span>
                   </button>
-                  {v.tab === "in" ? <span className="flex items-center gap-2 text-sm text-success"><UserCheck className="h-4 w-4" /> Checked in</span> : <Button variant={v.tab === "expected" ? "ball" : "outline"} aria-label={`Check in ${v.name}`} onClick={() => checkIn(v)}><UserCheck className="h-4 w-4" /> Check in</Button>}
+                  {v.tab === "in" ? <span className="flex items-center gap-2 text-sm text-success"><UserCheck className="h-4 w-4" /> Checked in</span> : <Button variant={v.tab === "expected" ? "ball" : "outline"} disabled={saving} aria-label={`Check in ${v.name}`} onClick={() => checkIn(v)}><UserCheck className="h-4 w-4" /> Check in</Button>}
                 </li>
               );
             })}
           {!shown.length && <li className="py-8 text-center text-sm text-muted">{term ? "No booking today matches that. For another day, open Bookings." : tab === "expected" ? "Nobody left to check in today." : tab === "in" ? "Nobody has checked in yet." : "Everyone has arrived so far."}</li>}
         </ul>
       </Panel>
+      </>}
 
       <AnimatePresence>
-        {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} booking={list.find((b) => b.courtId === sel.courtId && b.startMinute === sel.m)} onClose={() => setSel(null)} />}
+        {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} booking={slotAt(list, sel.courtId, sel.m)} onClose={() => setSel(null)} />}
       </AnimatePresence>
     </>
   );

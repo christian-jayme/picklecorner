@@ -1,0 +1,100 @@
+"use client";
+
+import { addDays, parseISO } from "date-fns";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { addWalkIn, blockSlot, reopenSlot, setBookingStatus } from "@/app/admin/bookings/actions";
+import type { Result } from "@/lib/staff";
+import { addBookings, bookingsFor, isActive, setStatus, useStore, type Booking, type Method } from "@/lib/store";
+import { bookingReference, toISODate } from "@/lib/utils";
+import { useSave, useStaff } from "./shell";
+
+const DAY_REFRESH = 20_000; // another desk or an online player may have changed something
+const REPORT_REFRESH = 5 * 60_000;
+
+/** Every open list on the page, so a save can refresh them all before it reports back. */
+const lists = new Set<() => Promise<void>>();
+
+/** Bookings from one day to another: from the database, or this browser's samples in the demo. */
+export function useBookings(from: string, to = from) {
+  const { demo } = useStaff();
+  const store = useStore();
+  const key = `${from}/${to}`;
+  const [saved, setSaved] = useState<{ key: string; list: Booking[] } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; error: string } | null>(null);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch(`/api/staff/bookings?from=${from}&to=${to}`, { signal, cache: "no-store" });
+      const body = await res.json();
+      if (signal?.aborted) return;
+      if (!res.ok) return setFailed({ key, error: body.error ?? "Could not load bookings" });
+      setSaved({ key, list: body.bookings });
+      setFailed(null);
+    } catch {
+      if (!signal?.aborted) setFailed({ key, error: "Can't reach the server. Check the internet connection." });
+    }
+  }, [from, to, key]);
+
+  useEffect(() => {
+    if (demo) return;
+    const stop = new AbortController();
+    const refresh = () => load(stop.signal);
+    const seen = () => { if (!document.hidden) refresh(); };
+    refresh();
+    lists.add(refresh);
+    const id = setInterval(seen, from === to ? DAY_REFRESH : REPORT_REFRESH);
+    document.addEventListener("visibilitychange", seen);
+    return () => {
+      stop.abort();
+      lists.delete(refresh);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", seen);
+    };
+  }, [demo, load, from, to]);
+
+  const samples = useMemo(() => {
+    if (!demo) return [];
+    const out: Booking[] = [];
+    for (let d = parseISO(from); toISODate(d) <= to; d = addDays(d, 1)) out.push(...bookingsFor(d, store).filter(isActive));
+    return out;
+  }, [demo, store, from, to]);
+
+  // Another day's bookings must never show while this day loads
+  const list = demo ? samples : saved?.key === key ? saved.list : null;
+  const error = !demo && failed?.key === key ? failed.error : undefined;
+  return { list: list ?? NONE, ready: list !== null, error, retry: () => void load() };
+}
+const NONE: Booking[] = [];
+
+export interface WalkIn { date: string; courtId: string; startMinute: number; name: string; mobile: string; method: Method; price: number }
+
+/** Changes to bookings, saved to the database or to this browser in the demo. */
+export function useBookingActions() {
+  const { staff, demo } = useStaff();
+  const [saving, save] = useSave();
+  const run = (live: () => Promise<Result>, sample: () => void, done: string, after?: () => void) =>
+    save(async () => {
+      if (demo) {
+        sample();
+        return {};
+      }
+      try {
+        return await live();
+      } finally {
+        await Promise.all([...lists].map((refresh) => refresh()));
+      }
+    }, done, after);
+  const addSample = (b: Omit<WalkIn, "price"> & { price: number; status: Booking["status"] }) =>
+    addBookings([{ ...b, id: `${b.date}|${b.courtId}|${b.startMinute}`, reference: bookingReference(), source: "walk_in", by: staff.name }]);
+
+  return {
+    saving,
+    walkIn: (w: WalkIn, here: boolean, after: () => void) =>
+      run(() => addWalkIn(w), () => addSample({ ...w, name: w.name.trim() || "Walk-in", mobile: w.mobile.trim(), status: here ? "checked_in" : "confirmed" }), here ? "Walk-in saved and checked in" : "Walk-in saved", after),
+    block: ({ date, courtId, startMinute }: Pick<WalkIn, "date" | "courtId" | "startMinute">, after: () => void) =>
+      run(() => blockSlot({ date, courtId, startMinute }), () => addSample({ date, courtId, startMinute, name: "Closed", mobile: "", method: "Cash", price: 0, status: "blocked" }), "Slot blocked", after),
+    reopen: (b: Booking, after: () => void) => run(() => reopenSlot(b.id), () => setStatus(b.id, "cancelled", staff.name), "Slot reopened", after),
+    mark: (list: Booking[], status: "checked_in" | "no_show" | "cancelled", done: string, after?: () => void) =>
+      run(() => setBookingStatus(list.map((b) => b.id), status), () => list.forEach((b) => setStatus(b.id, status, staff.name)), done, after),
+  };
+}

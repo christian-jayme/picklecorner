@@ -61,7 +61,7 @@ Open [localhost:3000](http://localhost:3000). With no keys set, the app runs in 
 <details>
 <summary><b>Connect Supabase and PayMongo</b></summary>
 
-1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_staff_access.sql` and `0003_catalogue.sql`, then `supabase/seed.sql`.
+1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_staff_access.sql`, `0003_catalogue.sql` and `0004_staff_bookings.sql`, then `supabase/seed.sql`.
 2. Copy `.env.example` to `.env.local` and fill in the keys. Never commit that file.
 3. In Supabase, add your user under Authentication, then run the "First owner" SQL at the end of `0002_staff_access.sql`.
 4. In PayMongo, add a webhook for `checkout_session.payment.paid` that points to `/api/webhooks/paymongo`.
@@ -85,7 +85,8 @@ In active development.
 - [x] Landing page, booking flow and owner portal
 - [x] Staff login with roles
 - [x] Database schema and access rules
-- [ ] Move the portal's bookings, prices and vouchers from demo data to the database
+- [x] Bookings, walk-ins, check-ins, reports, prices and vouchers saved in the database
+- [ ] Landing page content saved in the database
 - [ ] Test payments end to end with PayMongo
 - [ ] Email and SMS confirmations
 - [ ] Refunds and QR check-in

@@ -2,23 +2,25 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { addDays } from "date-fns";
 import { useMemo, useState } from "react";
-import { bookingsFor, isSale, useStore } from "@/lib/store";
+import { isSale } from "@/lib/store";
 import { lastDays, sumRevenue, utilization } from "@/lib/metrics";
-import { formatPeso, minutesToLabel } from "@/lib/utils";
+import { formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
 import { Clock } from "./clock";
 import { RevenueBars } from "./charts";
-import { PageHead, Panel } from "./shell";
+import { BookingsNotice, PageHead, Panel } from "./shell";
+import { useBookings } from "./use-bookings";
 
 export function Dashboard() {
-  const s = useStore();
   const [now] = useState(() => new Date());
-  const days = useMemo(() => lastDays(now, 30, s), [now, s]);
+  const { list, ready, error, retry } = useBookings(toISODate(addDays(now, -29)), toISODate(now));
+  const days = useMemo(() => lastDays(now, 30, list), [now, list]);
   const today = days.slice(-1);
   const week = days.slice(-7);
   const minute = now.getHours() * 60 + now.getMinutes();
-  const upcoming = bookingsFor(now, s)
+  const upcoming = today[0].sales
     .filter((b) => isSale(b) && b.startMinute + 60 > minute)
     .sort((a, b) => a.startMinute - b.startMinute)
     .slice(0, 8);
@@ -31,6 +33,8 @@ export function Dashboard() {
   return (
     <>
       <PageHead title="Today at a glance"><Clock /></PageHead>
+      <BookingsNotice ready={ready} error={error} retry={retry} />
+      {ready && <>
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {kpis.map((k) => (
           <Panel key={k.label} className="p-5">
@@ -62,6 +66,7 @@ export function Dashboard() {
           <Link href="/admin/bookings" className="mt-4 inline-flex items-center gap-2 text-sm text-ball">Open the board <ArrowRight className="h-4 w-4" /></Link>
         </Panel>
       </div>
+      </>}
     </>
   );
 }

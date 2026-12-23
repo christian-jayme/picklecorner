@@ -11,18 +11,18 @@ import { CONTENT, COURTS, PROMOTIONS, PROMO_CODES, RATE_RULES, STANDARD_RATE_ID,
  * Demo store: owner edits and bookings are kept in this browser so the whole product can be
  * tried before Supabase is connected. Nothing here is shared between devices.
  */
-export type BookingStatus = "confirmed" | "checked_in" | "no_show" | "cancelled" | "blocked";
+export type BookingStatus = "confirmed" | "checked_in" | "no_show" | "cancelled" | "blocked" | "held"; // held: a player is paying online right now
 export type Method = "QR Ph" | "GCash" | "Maya" | "Card" | "Cash";
 
 export interface Booking {
-  id: string; // date|court|minute
+  id: string; // date|court|minute in the demo, the database id otherwise
   reference: string;
   date: string;
   courtId: string;
   startMinute: number;
   name: string;
   mobile: string;
-  method: Method;
+  method: Method | "Other";
   source: "online" | "walk_in";
   status: BookingStatus;
   price: number;
@@ -147,7 +147,13 @@ export function bookingsFor(date: Date, s: State): Booking[] {
 }
 
 export const isActive = (b: Booking) => b.status !== "cancelled";
-export const isSale = (b: Booking) => b.status !== "cancelled" && b.status !== "blocked";
+export const isSale = (b: Booking) => b.status !== "cancelled" && b.status !== "blocked" && b.status !== "held";
+
+/** What's on a court at that hour. After a no-show the hour can be sold again, and the new booking wins. */
+export function slotAt(list: Booking[], courtId: string, startMinute: number) {
+  const here = list.filter((b) => b.courtId === courtId && b.startMinute === startMinute);
+  return here.find((b) => b.status !== "no_show") ?? here[0];
+}
 
 export function addBookings(list: Booking[]) {
   update((s) => {

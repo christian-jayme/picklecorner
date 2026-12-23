@@ -5,7 +5,7 @@ import { MAX_HOURS_PER_DAY, MAX_ORDER_HOURS, lastBookable, manilaToday } from "@
 import { findCode, readCatalogue } from "@/lib/catalogue";
 import { ADDONS, COURTS, VENUE } from "@/lib/venue";
 import { computeTotals, priceForSlot } from "@/lib/pricing";
-import { bookingReference, minutesToLabel } from "@/lib/utils";
+import { bookingReference, localMobile, minutesToLabel } from "@/lib/utils";
 import { createCheckoutSession, paymongoConfigured } from "@/lib/paymongo";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 
@@ -19,7 +19,7 @@ const schema = z.object({
   total: z.number().optional(), // what the player was shown
   customer: z.object({
     name: z.string().min(2).max(80),
-    mobile: z.string().regex(/^(\+63|0)9\d{9}$/, "Use a PH mobile number, e.g. 0917xxxxxxx"),
+    mobile: z.string().regex(/^(\+63|0)9\d{9}$/, "Use a PH mobile number, e.g. 0917xxxxxxx").transform(localMobile),
     email: z.string().email().optional().or(z.literal("")),
   }),
 });
@@ -138,6 +138,7 @@ export async function POST(req: Request) {
     const { error } = await db.from("bookings").insert(rows);
     if (error) {
       if (error.message.includes("promo_used_up")) return NextResponse.json({ error: "That code has just been fully used. Remove it to continue." }, { status: 400 });
+      if (error.message.includes("court_closed")) return NextResponse.json({ error: "One of those courts has just been closed at that time. Please pick another." }, { status: 409 });
       const taken = error.code === "23P01";
       return NextResponse.json(
         { error: taken ? "Someone just grabbed one of those slots. Please pick another." : "Could not hold slots" },

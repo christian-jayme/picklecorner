@@ -1,15 +1,16 @@
 "use client";
 
 import { Download } from "lucide-react";
+import { addDays } from "date-fns";
 import { useMemo, useState } from "react";
-import { useStore } from "@/lib/store";
 import { groupRevenue, lastDays, sumRevenue, utilization } from "@/lib/metrics";
 import { formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { BarList, Heatmap, RevenueBars } from "./charts";
-import { PageHead, Panel } from "./shell";
+import { BookingsNotice, PageHead, Panel } from "./shell";
+import { useBookings } from "./use-bookings";
 
 const PERIODS = [7, 30, 90].map((value) => ({ value, label: `Last ${value} days` }));
 
@@ -20,10 +21,10 @@ const cell = (v: string | number) => {
 };
 
 export function Reports() {
-  const s = useStore();
   const [now] = useState(() => new Date());
   const [range, setRange] = useState(30);
-  const days = useMemo(() => lastDays(now, range, s), [now, range, s]);
+  const { list, ready, error, retry } = useBookings(toISODate(addDays(now, 1 - range)), toISODate(now));
+  const days = useMemo(() => lastDays(now, range, list), [now, range, list]);
   const hours = days.reduce((a, d) => a + d.sales.length, 0);
   const revenue = sumRevenue(days);
 
@@ -44,8 +45,10 @@ export function Reports() {
     <>
       <PageHead title="Reports">
         <Select aria-label="Period" className="!h-11 !w-44" value={range} onChange={setRange} options={PERIODS} />
-        <Button variant="outline" onClick={exportCsv}><span className="flex items-center gap-2"><Download className="h-4 w-4" /> Export CSV</span></Button>
+        <Button variant="outline" disabled={!ready} onClick={exportCsv}><span className="flex items-center gap-2"><Download className="h-4 w-4" /> Export CSV</span></Button>
       </PageHead>
+      <BookingsNotice ready={ready} error={error} retry={retry} />
+      {ready && <>
       <div className="grid gap-4 sm:grid-cols-3">
         {[["Court revenue", formatPeso(revenue)], ["Average per court-hour", formatPeso(hours ? revenue / hours : 0)], ["Courts full", `${Math.round(utilization(days) * 100)}%`]].map(([l, v]) => (
           <Panel key={l} className="p-5"><p className="text-sm text-muted">{l}</p><p className="mt-3 font-display text-3xl font-semibold tracking-[-0.03em]">{v}</p></Panel>
@@ -57,6 +60,7 @@ export function Reports() {
         <Panel title="By court"><BarList rows={groupRevenue(days, (b) => getCourt(b.courtId)?.name ?? "Other")} /></Panel>
         <Panel title="By payment method"><BarList rows={groupRevenue(days, (b) => b.method)} /></Panel>
       </div>
+      </>}
     </>
   );
 }

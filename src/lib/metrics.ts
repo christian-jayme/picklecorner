@@ -1,8 +1,7 @@
 import { addDays } from "date-fns";
-import { bookingsFor, isSale, type Booking, type useStore } from "./store";
+import { isSale, type Booking } from "./store";
+import { toISODate } from "./utils";
 import { COURTS, VENUE } from "./venue";
-
-type State = ReturnType<typeof useStore>;
 
 export const SLOTS_PER_DAY = ((VENUE.hours.close - VENUE.hours.open) / VENUE.slotMinutes) * COURTS.length;
 
@@ -13,10 +12,11 @@ export interface DayStat {
 }
 
 /** One entry per day for the `n` days ending on `end` (inclusive), oldest first. */
-export function lastDays(end: Date, n: number, s: State): DayStat[] {
+export function lastDays(end: Date, n: number, list: Booking[]): DayStat[] {
+  const byDate = Map.groupBy(list.filter(isSale), (b) => b.date);
   return Array.from({ length: n }, (_, i) => {
     const date = addDays(end, i - n + 1);
-    const sales = bookingsFor(date, s).filter(isSale);
+    const sales = byDate.get(toISODate(date)) ?? [];
     return { date, sales, revenue: sales.reduce((a, b) => a + b.price, 0) };
   });
 }
