@@ -6,6 +6,7 @@ import { addWalkIn, blockSlot, changeTime, reopenSlot, setBookingStatus } from "
 import type { Result } from "@/lib/staff";
 import type { Change } from "@/lib/slots";
 import { addBookings, bookingsFor, changeSample, isActive, setStatus, slotId, useStore, type Booking, type Method } from "@/lib/store";
+import type { TicketRecord } from "@/lib/ticket";
 import { bookingReference, toISODate } from "@/lib/utils";
 import { useSave, useStaff } from "./shell";
 
@@ -66,6 +67,23 @@ export function useBookings(from: string, to = from) {
   return { list: list ?? NONE, ready: list !== null, error, retry: () => void load() };
 }
 const NONE: Booking[] = [];
+
+/** Finds one ticket by its reference, on any day. */
+export function useTicketLookup() {
+  const { demo } = useStaff();
+  const store = useStore();
+  return useCallback(async (reference: string): Promise<TicketRecord> => {
+    if (demo) {
+      const days = new Set([toISODate(new Date()), ...store.bookings.filter((b) => b.reference === reference).map((b) => b.date)]);
+      return { slots: [...days].sort().flatMap((d) => bookingsFor(parseISO(d), store)).filter((b) => b.reference === reference) };
+    }
+    const res = await fetch(`/api/staff/ticket?reference=${encodeURIComponent(reference)}`, { cache: "no-store" }).catch(() => null);
+    if (!res) throw new Error("Can't reach the server. Check the internet connection.");
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Could not look up that ticket");
+    return body;
+  }, [demo, store]);
+}
 
 export interface WalkIn { date: string; courtId: string; startMinute: number; endMinute: number; name: string; mobile: string; method: Method; price: number }
 

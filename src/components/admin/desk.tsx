@@ -1,15 +1,17 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { ChevronDown, ChevronRight, Plus, Search, UserCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, ScanLine, Search, UserCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { slotAt, type Booking } from "@/lib/store";
 import { rangeLabel, runOf, STEP } from "@/lib/slots";
+import { ticketReference } from "@/lib/ticket";
 import { cn, minutesToLabel, toISODate } from "@/lib/utils";
 import { COURTS, VENUE, getCourt } from "@/lib/venue";
 import { SlotDrawer } from "./calendar";
 import { Clock } from "./clock";
+import { ScanTicket } from "./scan-ticket";
 import { BookingsNotice, PageHead, Panel } from "./shell";
 import { useBookingActions, useBookings } from "./use-bookings";
 
@@ -64,6 +66,7 @@ export function FrontDesk() {
   const [tab, setTab] = useState<Tab>("expected");
   const [seen, setSeen] = useState<string>(); // who was missing when that list was last opened
   const [sel, setSel] = useState<{ courtId: string; m: number } | null>(null);
+  const [scan, setScan] = useState<{ code?: string } | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 20_000);
     return () => clearInterval(id);
@@ -99,7 +102,7 @@ export function FrontDesk() {
 
   return (
     <>
-      <PageHead title="Front desk"><Clock /></PageHead>
+      <PageHead title="Front desk"><Clock /><Button onClick={() => setScan({})}><ScanLine className="h-4 w-4" /> Scan ticket</Button></PageHead>
       <BookingsNotice ready={ready} error={error} retry={retry} />
       {ready && <>
 
@@ -144,10 +147,11 @@ export function FrontDesk() {
         </div>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-medium">{term ? `${shown.length} found today` : TITLES[tab]}</h2>
-          <div className="relative w-full sm:w-72">
+          {/* USB scanners type the code and press Enter */}
+          <form className="relative w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); const code = ticketReference(q); if (code) { setScan({ code }); setQ(""); } }}>
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input type="search" aria-label="Find a booking by name, mobile or reference" placeholder="Name, mobile or reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-11 !pl-9 text-base sm:!h-10 sm:text-sm" />
-          </div>
+          </form>
         </div>
         <ul className="mt-3 divide-y divide-line">
             {shown.map((v) => {
@@ -174,6 +178,7 @@ export function FrontDesk() {
 
       <AnimatePresence>
         {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} list={list} booking={slotAt(list, sel.courtId, sel.m)} onClose={() => setSel(null)} />}
+        {scan && <ScanTicket key="scan" {...scan} today={toISODate(now)} minute={minute} onClose={() => setScan(null)} />}
       </AnimatePresence>
     </>
   );

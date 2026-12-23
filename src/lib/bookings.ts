@@ -1,6 +1,7 @@
 import "server-only";
 import type { Booking, BookingStatus, Method } from "./store";
 import { supabaseAdmin } from "./supabase/server";
+import type { TicketRecord } from "./ticket";
 
 /** How each payment method is stored. */
 export const METHOD_CODES: Record<Method, string> = { "QR Ph": "qrph", GCash: "gcash", Maya: "paymaya", Card: "card", Cash: "cash" };
@@ -84,6 +85,25 @@ export async function readOrder(group: string) {
     method: list[0].method,
     total: Number(payment.data?.amount ?? 0),
     slots: list.map(({ date, courtId, startMinute, endMinute }) => ({ date, courtId, startMinute, endMinute })),
+  };
+}
+
+const TICKET_STATUS: Record<string, BookingStatus> = { pending_payment: "held", pending_proof: "held", completed: "checked_in", expired: "cancelled" };
+
+/** Everything under one reference on any day, including cancelled times, so staff see why a ticket is refused. */
+export async function readTicket(reference: string): Promise<TicketRecord> {
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("bookings").select("id, reference, court_id, customer_id, guest_name, starts_at, ends_at, source, total, status, checked_in_at").like("reference", `${reference}%`).order("starts_at");
+  if (error) throw new Error(`Could not look up the ticket: ${error.message}`);
+  // PC-ABC123-2 belongs to PC-ABC123, but PC-ABC1234 is someone else's
+  const rows = data.filter((r) => r.reference === reference || r.reference.startsWith(`${reference}-`));
+  if (!rows.length) return { slots: [] };
+  const { data: customer, error: customerErr } = await db.from("customers").select("full_name").eq("id", rows[0].customer_id ?? "00000000-0000-0000-0000-000000000000").maybeSingle();
+  if (customerErr) throw new Error(`Could not look up the ticket: ${customerErr.message}`);
+  const arrivals = rows.flatMap((r) => (r.checked_in_at ? [r.checked_in_at as string] : [])).sort();
+  return {
+    slots: rows.flatMap((r) => toBookings({ ...r, status: TICKET_STATUS[r.status] ?? r.status, name: r.guest_name ?? customer?.full_name ?? "Player", mobile: "" })),
+    checkedInAt: arrivals.at(-1),
   };
 }
 

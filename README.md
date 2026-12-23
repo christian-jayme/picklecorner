@@ -27,7 +27,8 @@ Many local courts still take bookings by chat and check GCash screenshots by han
 
 **Front desk**
 - Live view of which courts are free, in use or blocked
-- Check-in by name, mobile or booking reference, and walk-ins in one step
+- Check-in by scanning the player's QR with a phone, webcam or USB scanner, or by name, mobile or reference
+- Walk-ins in one step
 
 **Owner / Manager**
 - Revenue, busiest hours and court usage
@@ -90,7 +91,8 @@ In active development.
 - [ ] Landing page content saved in the database
 - [x] Test payments end to end with HitPay
 - [ ] Email and SMS confirmations
-- [ ] Refunds and QR check-in
+- [x] QR check-in at the front desk
+- [ ] Refunds sent automatically
 
 ---
 
