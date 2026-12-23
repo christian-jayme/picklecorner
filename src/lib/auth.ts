@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { authMode, DEMO_COOKIE, SESSION_COOKIE } from "./auth-mode";
 import { canOpen, isRole, ROLES, type Role, type Staff, type StaffPage } from "./staff";
@@ -36,6 +37,8 @@ export const getStaff = cache(async (): Promise<Staff | null> => {
     const role = (await cookies()).get(DEMO_COOKIE)?.value;
     return isRole(role) ? DEMO_STAFF[role] : null;
   }
+  // Supabase reads the clock to check the session, which Next.js only allows during a real request
+  await connection();
   const db = await supabaseSession();
   const { data } = await db.auth.getUser();
   if (!data.user) return null;
