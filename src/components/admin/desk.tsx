@@ -102,7 +102,7 @@ export function FrontDesk() {
 
   return (
     <>
-      <PageHead title="Front desk"><Clock /><Button onClick={() => setScan({})}><ScanLine className="h-4 w-4" /> Scan ticket</Button></PageHead>
+      <PageHead title="Front desk"><Clock /></PageHead>
       <BookingsNotice ready={ready} error={error} retry={retry} />
       {ready && <>
 
@@ -148,10 +148,13 @@ export function FrontDesk() {
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-medium">{term ? `${shown.length} found today` : TITLES[tab]}</h2>
           {/* USB scanners type the code and press Enter */}
-          <form className="relative w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); const code = ticketReference(q); if (code) { setScan({ code }); setQ(""); } }}>
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input type="search" aria-label="Find a booking by name, mobile or reference" placeholder="Name, mobile or reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-11 !pl-9 text-base sm:!h-10 sm:text-sm" />
-          </form>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <form className="relative w-full sm:w-64 lg:w-72" onSubmit={(e) => { e.preventDefault(); const code = ticketReference(q); if (code) { setScan({ code }); setQ(""); } }}>
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input type="search" aria-label="Find a booking by name, mobile or reference" placeholder="Name, mobile or reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-11 !pl-9 text-base sm:!h-10 sm:text-sm" />
+            </form>
+            <Button className="max-sm:hidden sm:h-10" onClick={() => setScan({})}><ScanLine className="h-4 w-4" /> Scan ticket</Button>
+          </div>
         </div>
         <ul className="mt-3 divide-y divide-line">
             {shown.map((v) => {
@@ -174,6 +177,9 @@ export function FrontDesk() {
           {!shown.length && <li className="py-8 text-center text-sm text-muted">{term ? "No booking today matches that. For another day, open Bookings." : tab === "expected" ? "Nobody left to check in today." : tab === "in" ? "Nobody has checked in yet." : "Everyone has arrived so far."}</li>}
         </ul>
       </Panel>
+      {/* On a phone the list is a long scroll away, so this stays under the thumb */}
+      <div className="h-20 sm:hidden" />
+      <Button size="lg" className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 h-14 rounded-2xl shadow-[0_12px_40px_rgb(0_0_0/0.6)] sm:hidden" onClick={() => setScan({})}><ScanLine className="h-5 w-5" /> Scan ticket</Button>
       </>}
 
       <AnimatePresence>
