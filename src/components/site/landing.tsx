@@ -25,9 +25,10 @@ export function Landing() {
   const { scrollYProgress: p } = useScroll({ target: story, offset: ["start start", "end end"] });
   const bg = useTransform(p, [0, 0.2, 0.42, 0.6, 0.72, 1], ["#d5dfe6", "#e6edf0", "#f3f6f7", "#e98a54", "#061022", "#03060f"]);
   const fg = useTransform(p, [0, 0.65, 0.68], ["#0c1218", "#0c1218", "#f3f6fb"]);
+  const night = useTransform(p, [0, 0.65, 0.68], ["0%", "0%", "100%"]);
 
   return (
-    <motion.div style={{ "--page-bg": bg, "--page-fg": fg } as never} className="bg-(--page-bg) text-(--page-fg)">
+    <motion.div style={{ "--page-bg": bg, "--page-fg": fg, "--page-night": night } as never} className="bg-(--page-bg) text-(--page-fg)">
       <SmoothScroll />
       <Nav />
       <main>

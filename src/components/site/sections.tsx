@@ -260,7 +260,7 @@ export function Footer() {
   return (
     <footer className="bg-ink text-[15px] text-muted">
       <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-14 sm:px-8 md:grid-cols-[2fr_1fr_1fr]">
-        <Logo layout="stacked" className="text-cream" />
+        <Logo layout="stacked" className="text-cream [--page-night:100%]" />
         <address className="space-y-1.5 not-italic">
           <p>{VENUE.address}</p>
           <p>Daily, {minutesToLabel(VENUE.hours.open)} to midnight</p>
