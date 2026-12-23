@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { Plus, Search, UserCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, Search, UserCheck } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Clock } from "./clock";
 import { PageHead, Panel, useStaff } from "./shell";
 
 type Tab = "expected" | "in" | "missed";
+const TITLES: Record<Tab, string> = { expected: "To check in", in: "Checked in", missed: "Didn’t arrive" };
 const { open, close } = VENUE.hours;
 
 /** Everything one person paid for today under one reference. */
@@ -128,20 +129,23 @@ export function FrontDesk() {
 
       <Panel className="mt-4">
         <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-[1.6fr_1fr_1fr]" role="group" aria-label="Show bookings">
-          <Glance main label="To check in" count={expected.length} on={!term && tab === "expected"} onClick={() => show("expected")}>
+          <Glance main label={TITLES.expected} count={expected.length} on={!term && tab === "expected"} onClick={() => show("expected")}>
             {late ? <span className="font-medium">{late} running late</span> : next ? `Next: ${expected[0].name}, ${minutesToLabel(next.startMinute)}` : "All done for today"}
           </Glance>
-          <Glance label="Checked in" tone="success" count={here.length} on={!term && tab === "in"} onClick={() => show("in")}>
+          <Glance label={TITLES.in} tone="success" count={here.length} on={!term && tab === "in"} onClick={() => show("in")}>
             {here.length ? names(here) : "Nobody yet"}
           </Glance>
           {/* Keeps pulsing until someone opens the list, and again when a new name joins it */}
-          <Glance label="Didn’t arrive" tone="warn" pulse={missed.length > 0 && tab !== "missed" && seen !== missing} count={missed.length} on={!term && tab === "missed"} onClick={() => show("missed")}>
+          <Glance label={TITLES.missed} tone="warn" pulse={missed.length > 0 && tab !== "missed" && seen !== missing} count={missed.length} on={!term && tab === "missed"} onClick={() => show("missed")}>
             {missed.length ? names(missed) : "Nobody missing"}
           </Glance>
         </div>
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input type="search" aria-label="Find a booking" placeholder="Name, mobile or booking reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-14 !pl-11 text-lg" />
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-medium">{term ? `${shown.length} found today` : TITLES[tab]}</h2>
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input type="search" aria-label="Find a booking by name, mobile or reference" placeholder="Name, mobile or reference" value={q} onChange={(e) => setQ(e.target.value)} className="field !h-11 !pl-9 text-base sm:!h-10 sm:text-sm" />
+          </div>
         </div>
         <ul className="mt-3 divide-y divide-line">
             {shown.map((v) => {
@@ -184,9 +188,9 @@ function Glance({ label, count, on, onClick, children, main, tone = "success", p
     <button
       aria-pressed={on}
       onClick={onClick}
-      className={cn("min-w-0 rounded-xl border p-4 text-left transition-colors", main ? cn("col-span-2 lg:col-span-1", on ? "border-ball bg-ball text-ink" : "border-ball/40 bg-ball/10 hover:border-ball") : !count ? "border-line text-muted hover:border-line-strong" : on ? t.on : t.idle)}
+      className={cn("group min-w-0 cursor-pointer rounded-xl border p-3 text-left transition duration-200 sm:p-4 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]", main ? cn("col-span-2 lg:col-span-1", on ? "border-ball bg-ball text-ink" : "border-ball/40 bg-ball/10 hover:border-ball") : !count ? "border-line text-muted hover:border-line-strong" : on ? t.on : t.idle)}
     >
-      <span className="flex items-center gap-2.5 text-sm">
+      <span className="flex items-center gap-1.5 whitespace-nowrap text-sm sm:gap-2.5">
         {!main && count > 0 && (
           <span aria-hidden className="relative h-2 w-2 shrink-0">
             {pulse && <span className={cn("absolute inset-0 animate-ring rounded-full", t.dot)} />}
@@ -194,6 +198,10 @@ function Glance({ label, count, on, onClick, children, main, tone = "success", p
           </span>
         )}
         {label}
+        <span className={cn("ml-auto flex items-center gap-1 rounded-md text-xs max-sm:!bg-transparent sm:py-1 sm:pl-2.5 sm:pr-1.5 font-medium transition-colors", main && on ? "bg-ink/15" : on ? "bg-white/10 text-cream" : "bg-white/10 group-hover:bg-white/20")}>
+          <span className="max-sm:sr-only">{on ? "Showing" : "View list"}</span>
+          {on ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />}
+        </span>
       </span>
       {/* A new key replays the pop whenever the number changes */}
       <span key={count} className={cn("mt-1 block origin-left animate-pop font-medium tabular-nums tracking-[-0.03em]", main ? "text-4xl" : "text-3xl", !main && count > 0 && t.text)}>{count}</span>
