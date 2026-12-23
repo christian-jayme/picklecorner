@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { priceForSlot } from "@/lib/pricing";
+import { useCatalogue } from "@/lib/use-catalogue";
 import { addBookings, bookingsFor, isActive, setStatus, useStore, type Booking, type Method } from "@/lib/store";
 import { bookingReference, cn, formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { COURTS, VENUE, getCourt } from "@/lib/venue";
@@ -93,14 +94,14 @@ export function CalendarBoard() {
 }
 
 export function SlotDrawer({ date, courtId, m, booking, onClose }: { date: Date; courtId: string; m: number; booking?: Booking; onClose: () => void }) {
-  const s = useStore();
+  const { rates, promotions } = useCatalogue();
   const { staff } = useStaff();
   // Cancelling a paid online booking means a refund, so that stays with the owner or manager
   const mayCancel = staff.role !== "front_desk" || booking?.source === "walk_in";
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [method, setMethod] = useState<Method>("Cash");
-  const price = priceForSlot(courtId, date, m, s.rates, s.promotions).price;
+  const price = priceForSlot(courtId, date, m, rates, promotions).price;
   const iso = toISODate(date);
 
   useEffect(() => {

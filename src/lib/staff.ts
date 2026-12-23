@@ -8,6 +8,9 @@ export interface Staff {
   role: Role;
 }
 
+/** What a staff action sends back: nothing when it worked. */
+export type Result = { error?: string };
+
 export interface StaffAccount extends Staff {
   active: boolean;
 }

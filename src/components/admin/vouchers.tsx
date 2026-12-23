@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { promoStatus, type PromoStatus } from "@/lib/pricing";
-import { update, useStore } from "@/lib/store";
+import { deleteCode, saveCode } from "@/app/admin/promotions/actions";
+import { update } from "@/lib/store";
 import { bookingReference, cn, formatPeso, toISODate } from "@/lib/utils";
 import type { PromoCode } from "@/lib/venue";
-import { Panel, Toggle } from "./shell";
+import { Panel, Toggle, useSave, useStaff } from "./shell";
 
 const BLANK = { code: "", kind: "percent" as PromoCode["kind"], value: "", minSpend: "", maxDiscount: "", limited: false, limit: "", expires: false, endsAt: "", public: false };
 const KINDS: { value: PromoCode["kind"]; label: string }[] = [{ value: "percent", label: "Percent off" }, { value: "fixed", label: "Pesos off" }];
@@ -44,8 +45,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-sm"><span className="mb-2 block text-muted">{label}</span>{children}</label>;
 }
 
-export function Vouchers() {
-  const { promoCodes } = useStore();
+/** Demo versions of the two saves, kept in this browser. */
+const demoActions: { saveCode: typeof saveCode; deleteCode: typeof deleteCode } = {
+  saveCode: async (next, editing) => {
+    update((s) => ({ promoCodes: editing ? s.promoCodes.map((p) => (p.code === editing ? next : p)) : [next, ...s.promoCodes] }));
+    return {};
+  },
+  deleteCode: async (code) => {
+    update((s) => ({ promoCodes: s.promoCodes.filter((x) => x.code !== code) }));
+    return {};
+  },
+};
+
+export function Vouchers({ codes: promoCodes }: { codes: PromoCode[] }) {
+  const { demo } = useStaff();
+  const actions = demo ? demoActions : { saveCode, deleteCode };
+  const [saving, run] = useSave();
   const [form, setForm] = useState<Form>(BLANK);
   const [editing, setEditing] = useState<string>();
   const [today] = useState(() => toISODate(new Date()));
@@ -90,12 +105,13 @@ export function Vouchers() {
       endsAt: form.expires ? form.endsAt : undefined,
       public: form.public,
     };
-    update((s) => ({ promoCodes: old ? s.promoCodes.map((p) => (p.code === editing ? next : p)) : [next, ...s.promoCodes] }));
-    toast.success(old ? `${code} updated` : `${code} is ready to use`);
-    reset();
+    run(() => actions.saveCode(next, editing), old ? `${code} updated` : `${code} is ready to use`, reset);
   };
 
-  const patch = (code: string, p: Partial<PromoCode>) => update((s) => ({ promoCodes: s.promoCodes.map((x) => (x.code === code ? { ...x, ...p } : x)) }));
+  const remove = (code: string) => {
+    if (!window.confirm(`Delete ${code}? Players won't be able to use it any more.`)) return;
+    run(() => actions.deleteCode(code), `${code} deleted`, () => editing === code && reset());
+  };
 
   return (
     <Panel title={editing ? `Edit ${editing}` : "Vouchers and discount codes"} note="Players type the code at checkout. One booking counts as one use, even when it repeats weekly." className="mt-4">
@@ -129,7 +145,7 @@ export function Vouchers() {
         </div>
 
         <div className="mt-5 flex gap-3">
-          <Button type="submit">{editing ? "Save changes" : "Create code"}</Button>
+          <Button type="submit" disabled={saving}>{editing ? "Save changes" : "Create code"}</Button>
           {editing && <Button type="button" variant="ghost" onClick={reset}>Cancel</Button>}
         </div>
       </form>
@@ -155,8 +171,8 @@ export function Vouchers() {
               <div className="flex items-center gap-1">
                 <Icon label={`Copy ${p.code}`} onClick={() => navigator.clipboard.writeText(p.code).then(() => toast.success(`${p.code} copied`), () => toast.error("Couldn't copy the code."))}><Copy className="h-4 w-4" /></Icon>
                 <Icon label={`Edit ${p.code}`} onClick={() => { setForm(toForm(p)); setEditing(p.code); top.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }}><Pencil className="h-4 w-4" /></Icon>
-                <Icon label={`Delete ${p.code}`} onClick={() => { if (!window.confirm(`Delete ${p.code}? Players won't be able to use it any more.`)) return; update((s) => ({ promoCodes: s.promoCodes.filter((x) => x.code !== p.code) })); if (editing === p.code) reset(); }}><Trash2 className="h-4 w-4" /></Icon>
-                <span className="ml-2"><Toggle on={p.active} label={`${p.code} active`} onChange={(active) => patch(p.code, { active })} /></span>
+                <Icon label={`Delete ${p.code}`} onClick={() => remove(p.code)}><Trash2 className="h-4 w-4" /></Icon>
+                <span className="ml-2"><Toggle on={p.active} disabled={saving} label={`${p.code} active`} onChange={(active) => run(() => actions.saveCode({ ...p, active }, p.code), `${p.code} is ${active ? "on" : "off"}`)} /></span>
               </div>
             </motion.li>
           );

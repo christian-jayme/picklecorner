@@ -1,15 +1,15 @@
 "use client";
 
 import { KeyRound } from "lucide-react";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { addStaff, resetPassword, updateStaff, type Result } from "@/app/admin/staff/actions";
+import { addStaff, resetPassword, updateStaff } from "@/app/admin/staff/actions";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { update, useStore } from "@/lib/store";
-import { ROLES, type Role, type StaffAccount } from "@/lib/staff";
+import { ROLES, type Result, type Role, type StaffAccount } from "@/lib/staff";
 import { cn } from "@/lib/utils";
-import { PageHead, Panel, Toggle, useStaff } from "./shell";
+import { PageHead, Panel, Toggle, useSave, useStaff } from "./shell";
 
 interface Actions {
   add: (v: { name: string; email: string; role: Role; password: string }) => Promise<Result>;
@@ -51,14 +51,7 @@ function StaffList({ staff, actions }: { staff: StaffAccount[]; actions: Actions
   const [form, setForm] = useState(BLANK);
   const [resetting, setResetting] = useState<string>();
   const [password, setPassword] = useState("");
-  const [pending, start] = useTransition();
-  const run = (job: () => Promise<Result>, done: string, after?: () => void) =>
-    start(async () => {
-      const result = await job().catch((): Result => ({ error: "Something went wrong. Please try again." }));
-      if (result.error) return void toast.error(result.error);
-      toast.success(done);
-      after?.();
-    });
+  const [pending, run] = useSave();
 
   const add = (e: FormEvent) => {
     e.preventDefault();

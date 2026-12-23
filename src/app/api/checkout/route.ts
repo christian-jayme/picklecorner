@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { MAX_HOURS_PER_DAY, MAX_ORDER_HOURS, lastBookable, manilaToday } from "@/lib/booking-window";
+import { findCode, readCatalogue } from "@/lib/catalogue";
 import { ADDONS, COURTS, VENUE } from "@/lib/venue";
 import { computeTotals, priceForSlot } from "@/lib/pricing";
 import { bookingReference, minutesToLabel } from "@/lib/utils";
@@ -15,6 +16,7 @@ const schema = z.object({
     .max(MAX_ORDER_HOURS),
   addons: z.record(z.string(), z.number().int().min(0).max(20)).default({}),
   promoCode: z.string().max(40).optional(),
+  total: z.number().optional(), // what the player was shown
   customer: z.object({
     name: z.string().min(2).max(80),
     mobile: z.string().regex(/^(\+63|0)9\d{9}$/, "Use a PH mobile number, e.g. 0917xxxxxxx"),
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
-  const { slots, addons, promoCode, customer } = parsed.data;
+  const { slots, addons, promoCode, total: shown, customer } = parsed.data;
   const startOf = (s: { date: string; startMinute: number }) => new Date(Date.parse(`${s.date}T00:00:00+08:00`) + s.startMinute * 60_000);
   // Noon UTC falls on the same calendar day in Manila and on a UTC server, so getDay() is right on both
   const priceDay = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -56,11 +58,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Online booking isn't fully set up yet. Please contact the front desk." }, { status: 503 });
   }
 
-  // Server is the source of truth for prices
+  // Server is the source of truth for prices: read straight from the database, never the cached copy
+  let catalogue, codes;
+  try {
+    catalogue = await readCatalogue();
+    codes = catalogue && promoCode ? [await findCode(promoCode)].filter((c) => c !== null) : undefined;
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Could not load prices. Please try again." }, { status: 500 });
+  }
   const priced = slots.map((s) => {
     const court = COURTS.find((c) => c.id === s.courtId);
     if (!court) throw new Error("Unknown court");
-    return { ...s, court, price: priceForSlot(s.courtId, priceDay(s.date), s.startMinute).price };
+    return { ...s, court, price: priceForSlot(s.courtId, priceDay(s.date), s.startMinute, catalogue?.rates, catalogue?.promotions).price };
   });
   const courtSubtotal = priced.reduce((a, s) => a + s.price, 0);
   const addonLines = Object.entries(addons)
@@ -71,8 +81,11 @@ export async function POST(req: Request) {
       return { addon: a, quantity: q };
     });
   const addonsTotal = addonLines.reduce((a, l) => a + l.addon.price * l.quantity, 0);
-  const totals = computeTotals(courtSubtotal, addonsTotal, promoCode || undefined);
+  const totals = computeTotals(courtSubtotal, addonsTotal, promoCode || undefined, codes);
   if (promoCode && totals.promoError) return NextResponse.json({ error: totals.promoError }, { status: 400 });
+  if (supabaseConfigured && shown !== undefined && shown !== totals.total) {
+    return NextResponse.json({ error: "Prices changed while you were booking. Please check your slots again." }, { status: 409 });
+  }
 
   const reference = bookingReference();
   const group = randomUUID();
@@ -118,11 +131,13 @@ export async function POST(req: Request) {
         subtotal: s.price,
         discount: share,
         total: s.price - share,
+        promo_code_id: totals.promo?.id ?? null,
         checkout_group: group,
       };
     });
     const { error } = await db.from("bookings").insert(rows);
     if (error) {
+      if (error.message.includes("promo_used_up")) return NextResponse.json({ error: "That code has just been fully used. Remove it to continue." }, { status: 400 });
       const taken = error.code === "23P01";
       return NextResponse.json(
         { error: taken ? "Someone just grabbed one of those slots. Please pick another." : "Could not hold slots" },

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { format, parseISO } from "date-fns";
@@ -18,7 +18,8 @@ import { MAX_HOURS_PER_DAY, MAX_ORDER_HOURS, lastBookable, maxSessions, repeatDa
 import { computeTotals, priceForSlot } from "@/lib/pricing";
 import { addBookings, bookingsFor, isActive, redeemCode, useStore, type Method } from "@/lib/store";
 import { bookingReference, cn, formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
-import { ADDONS, COURTS, VENUE, getCourt } from "@/lib/venue";
+import { useCatalogue } from "@/lib/use-catalogue";
+import { ADDONS, COURTS, VENUE, getCourt, type PromoCode } from "@/lib/venue";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const STEPS = ["Court & time", "Your details", "Payment", "Confirmed"];
@@ -41,7 +42,9 @@ interface Live {
 
 export function BookingFlow() {
   const params = useSearchParams();
+  const router = useRouter();
   const store = useStore();
+  const { rates, promotions } = useCatalogue();
   const [today] = useState(() => new Date());
   const todayISO = toISODate(today);
   const last = lastBookable(todayISO);
@@ -55,6 +58,8 @@ export function BookingFlow() {
   const [touched, setTouched] = useState(false);
   const [codeInput, setCodeInput] = useState("");
   const [code, setCode] = useState<string>();
+  const [checked, setChecked] = useState<PromoCode[]>([]); // the entered code, as the server knows it
+  const [checking, setChecking] = useState(false);
   const [method, setMethod] = useState<Method>("QR Ph");
   const [holdUntil, setHoldUntil] = useState(0);
   const [paying, setPaying] = useState(false);
@@ -96,10 +101,8 @@ export function BookingFlow() {
   }, [live, dates, store]);
   const busy = taken[iso] ?? new Set<string>();
 
-  // Live prices come from the server's catalogue; demo prices follow the owner's edits
   const demo = live?.mode === "demo";
-  const price = (courtId: string, m: number, on = date) =>
-    demo ? priceForSlot(courtId, on, m, store.rates, store.promotions) : priceForSlot(courtId, on, m);
+  const price = (courtId: string, m: number, on = date) => priceForSlot(courtId, on, m, rates, promotions);
 
   // Every picked hour on every date, split into what can be booked and what someone already has
   const wantedSlots = dates.flatMap((d) =>
@@ -116,7 +119,7 @@ export function BookingFlow() {
   const tooMany = slots.length > MAX_ORDER_HOURS;
   const subtotal = slots.reduce((a, s) => a + s.price, 0);
   const addonTotal = ADDONS.reduce((a, x) => a + x.price * (addons[x.id] ?? 0), 0);
-  const totals = computeTotals(subtotal, addonTotal, code, demo ? store.promoCodes : undefined);
+  const totals = computeTotals(subtotal, addonTotal, code, demo ? store.promoCodes : checked);
 
   const mobile = form.mobile.replace(/[\s-]/g, "");
   const errors = {
@@ -144,6 +147,23 @@ export function BookingFlow() {
     if (errors.name || errors.mobile || errors.email) return;
     setHoldUntil(holdDeadline());
     go(2);
+  };
+
+  const applyCode = async () => {
+    const entered = codeInput.trim();
+    if (!entered || demo) return setCode(entered || undefined);
+    setChecking(true);
+    try {
+      const res = await fetch("/api/promo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: entered }) });
+      if (!res.ok) throw new Error();
+      const { promo }: { promo: PromoCode | null } = await res.json();
+      setChecked(promo ? [promo] : []);
+      setCode(entered);
+    } catch {
+      toast.error("We couldn't check that code. Please try again.");
+    } finally {
+      setChecking(false);
+    }
   };
 
   const pay = async () => {
@@ -181,6 +201,7 @@ export function BookingFlow() {
           slots: slots.map(({ date, courtId, startMinute }) => ({ date, courtId, startMinute })),
           addons,
           promoCode: totals.promo?.code,
+          total: totals.total,
           customer: { name: form.name.trim(), mobile, email: form.email },
         }),
       });
@@ -190,6 +211,7 @@ export function BookingFlow() {
         if (res.status === 409) {
           setPicked([]);
           setReload((n) => n + 1);
+          router.refresh(); // prices may have changed too
           go(0);
         }
         return;
@@ -443,11 +465,11 @@ export function BookingFlow() {
                     className="flex gap-3"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      setCode(codeInput.trim() || undefined);
+                      applyCode();
                     }}
                   >
                     <input aria-label="Promo code" value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase())} className="field font-mono" />
-                    <Button type="submit" variant="outline" className="h-12">Apply</Button>
+                    <Button type="submit" variant="outline" className="h-12" disabled={checking}>{checking ? "Checking…" : "Apply"}</Button>
                   </form>
                   {code && (
                     <p className={cn("mt-2 text-sm", totals.promoError ? "text-danger" : "text-success")} role="status">

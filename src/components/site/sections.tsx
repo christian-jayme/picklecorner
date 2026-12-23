@@ -7,6 +7,7 @@ import { ArrowRight, Check, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { priceForSlot, promoStatus } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
+import { useCatalogue } from "@/lib/use-catalogue";
 import { cn, dayLabel, formatPeso, minutesToLabel } from "@/lib/utils";
 import { COURTS, VENUE, type Court } from "@/lib/venue";
 import { LinkButton } from "@/components/ui/button";
@@ -39,7 +40,7 @@ function Section({ id, title, children, note }: { id?: string; title: string; no
 
 /* ── Rates: the whole week as one grid ── */
 export function WeekOfRates() {
-  const { rates, promotions, promoCodes } = useStore();
+  const { rates, promotions, promoCodes } = useCatalogue();
   const [at, setAt] = useState({ d: 4, m: 18 * 60 });
   const price = (d: number, m: number) => priceForSlot("", dayDate(d), m, rates, promotions);
   const all = DAYS.flatMap((_, d) => HOURS.map((m) => price(d, m).price));
@@ -168,7 +169,7 @@ export function HowItWorks() {
 }
 
 function SlotsDemo() {
-  const { rates, promotions } = useStore();
+  const { rates, promotions } = useCatalogue();
   const [on, setOn] = useState<string[]>(["1-1", "1-2"]);
   return (
     <div className="grid w-full max-w-xs grid-cols-3 gap-1.5">

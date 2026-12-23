@@ -1,3 +1,4 @@
+import { WithCatalogue } from "@/components/catalogue";
 import { Landing } from "@/components/site/landing";
 import { COURTS, VENUE } from "@/lib/venue";
 
@@ -13,7 +14,7 @@ export default function Home() {
   };
   return (
     <>
-      <Landing />
+      <WithCatalogue><Landing /></WithCatalogue>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
     </>
   );

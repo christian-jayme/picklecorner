@@ -39,6 +39,7 @@ export interface Promotion {
 }
 
 export interface PromoCode {
+  id?: string; // set once saved in the database
   code: string;
   description: string;
   kind: "percent" | "fixed";

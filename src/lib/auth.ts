@@ -47,6 +47,12 @@ export const getStaff = cache(async (): Promise<Staff | null> => {
   return { id: data.user.id, name: row.full_name, email: data.user.email ?? "", role: row.role };
 });
 
+/** For actions: the signed-in owner or manager on the live site, or null. */
+export async function getOwner(): Promise<Staff | null> {
+  const me = await getStaff();
+  return authMode === "live" && me?.role === "owner" ? me : null;
+}
+
 /** Sends anyone who can't open this page to the login, or to their own first page. */
 export async function requireStaff(page?: StaffPage): Promise<Staff> {
   const staff = await getStaff();

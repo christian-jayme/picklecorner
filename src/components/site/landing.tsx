@@ -4,6 +4,7 @@ import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue 
 import { useRef, useState, type ReactNode } from "react";
 import { priceForSlot } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
+import { useCatalogue } from "@/lib/use-catalogue";
 import { cn, formatPeso, minutesToLabel } from "@/lib/utils";
 import { VENUE } from "@/lib/venue";
 import { LinkButton } from "@/components/ui/button";
@@ -51,7 +52,8 @@ export function Landing() {
 }
 
 function Story({ p }: { p: MotionValue<number> }) {
-  const { content, rates, promotions } = useStore();
+  const { content } = useStore();
+  const { rates, promotions } = useCatalogue();
   const slot = (m: number) => priceForSlot("", WEEKDAY, m, rates, []);
   const rate = (m: number) => slot(m).price;
   const cheapest = HOURS.every((m) => rate(m) >= rate(360)) && HOURS.some((m) => rate(m) > rate(360));

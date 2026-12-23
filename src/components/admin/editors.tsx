@@ -3,16 +3,23 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { setPromotion } from "@/app/admin/promotions/actions";
 import { Button, LinkButton } from "@/components/ui/button";
 import { update, useStore, type SiteContent } from "@/lib/store";
 import { dayLabel, formatPeso, minutesToLabel } from "@/lib/utils";
-import type { Promotion } from "@/lib/venue";
-import { PageHead, Panel, Toggle } from "./shell";
+import { useCatalogue } from "@/lib/use-catalogue";
+import type { PromoCode, Promotion } from "@/lib/venue";
+import { PageHead, Panel, Toggle, useSave, useStaff } from "./shell";
 import { Vouchers } from "./vouchers";
 
-export function PromotionsEditor() {
-  const { promotions } = useStore();
-  const setPromo = (id: string, patch: Partial<Promotion>) => update((s) => ({ promotions: s.promotions.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+/** `codes` are the saved vouchers. Left out in the demo, which keeps its own. */
+export function PromotionsEditor({ codes }: { codes?: PromoCode[] }) {
+  const { promotions } = useCatalogue();
+  const demoCodes = useStore().promoCodes;
+  const { demo } = useStaff();
+  const [saving, save] = useSave();
+  const setPromo = (p: Promotion, active: boolean) =>
+    save(async () => (demo ? (update((s) => ({ promotions: s.promotions.map((x) => (x.id === p.id ? { ...x, active } : x)) })), {}) : setPromotion(p.id, active)), `${p.name} is ${active ? "on" : "off"}`);
 
   return (
     <>
@@ -22,12 +29,12 @@ export function PromotionsEditor() {
           {promotions.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-4 py-4">
               <span>{p.name}<span className="block text-sm text-muted">{p.kind === "percent" ? `${p.value}%` : formatPeso(p.value)} off, {dayLabel(p.weekdays).toLowerCase()}, {minutesToLabel(p.startMinute)} – {minutesToLabel(p.endMinute)}</span></span>
-              <Toggle on={p.active} label={p.name} onChange={(active) => setPromo(p.id, { active })} />
+              <Toggle on={p.active} disabled={saving} label={p.name} onChange={(active) => setPromo(p, active)} />
             </li>
           ))}
         </ul>
       </Panel>
-      <Vouchers />
+      <Vouchers codes={codes ?? demoCodes} />
     </>
   );
 }

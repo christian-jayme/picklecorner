@@ -2,25 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getStaff } from "@/lib/auth";
-import { authMode } from "@/lib/auth-mode";
+import { getOwner } from "@/lib/auth";
+import type { Result } from "@/lib/staff";
 import { supabaseAdmin } from "@/lib/supabase/server";
-
-export type Result = { error?: string };
 
 const password = z.string().min(10, "Use a password of at least 10 characters.").max(72, "Use a password of 72 characters or fewer.");
 const role = z.enum(["owner", "front_desk"]);
 const name = z.string().trim().min(2, "Enter the person's name.").max(80);
 
-/** Every action here is owner only and re-checks that itself. */
-async function owner() {
-  const me = await getStaff();
-  return authMode === "live" && me?.role === "owner" ? me : null;
-}
+// Every action here is owner only and re-checks that itself
 const DENIED: Result = { error: "Only an owner or manager can change staff accounts." };
 
 export async function addStaff(input: { name: string; email: string; role: string; password: string }): Promise<Result> {
-  if (!(await owner())) return DENIED;
+  if (!(await getOwner())) return DENIED;
   const parsed = z.object({ name, email: z.email("Enter a valid email."), role, password }).safeParse({ ...input, email: input.email?.trim().toLowerCase() });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const p = parsed.data;
@@ -38,7 +32,7 @@ export async function addStaff(input: { name: string; email: string; role: strin
 }
 
 export async function updateStaff(id: string, input: { role?: string; active?: boolean }): Promise<Result> {
-  const me = await owner();
+  const me = await getOwner();
   if (!me) return DENIED;
   // Also means there is always at least one working owner account
   if (id === me.id) return { error: "You can't change your own role or switch yourself off." };
@@ -52,7 +46,7 @@ export async function updateStaff(id: string, input: { role?: string; active?: b
 }
 
 export async function resetPassword(id: string, next: string): Promise<Result> {
-  if (!(await owner())) return DENIED;
+  if (!(await getOwner())) return DENIED;
   const parsed = z.object({ id: z.uuid("That account isn't valid."), password }).safeParse({ id, password: next });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const db = supabaseAdmin();

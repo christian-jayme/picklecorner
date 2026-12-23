@@ -3,14 +3,15 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { rateClash } from "@/lib/pricing";
-import { update, useStore } from "@/lib/store";
+import { saveRates } from "@/app/admin/pricing/actions";
+import { update } from "@/lib/store";
+import { useCatalogue } from "@/lib/use-catalogue";
 import { cn, dayLabel, minutesToLabel } from "@/lib/utils";
 import { COURTS, getCourt, STANDARD_RATE_ID, VENUE, type RateRule } from "@/lib/venue";
-import { PageHead, Panel, Toggle } from "./shell";
+import { PageHead, Panel, Toggle, useSave, useStaff } from "./shell";
 
 /** Price stays text while editing, so the field can be emptied and retyped. */
 type Draft = Omit<RateRule, "pricePerHour"> & { price: string };
@@ -46,7 +47,9 @@ function uncovered(rows: Draft[]) {
 }
 
 export function PricingEditor() {
-  const { rates } = useStore();
+  const { rates } = useCatalogue();
+  const { demo } = useStaff();
+  const [saving, save] = useSave();
   const [draft, setDraft] = useState<Draft[] | null>(null);
   const [opened, setOpened] = useState<string>();
   const all = draft ?? rates.map(toDraft);
@@ -67,17 +70,18 @@ export function PricingEditor() {
   return (
     <>
       <PageHead title="Pricing">
-        {dirty && <Button variant="ghost" onClick={() => { setDraft(null); setOpened(undefined); }}>Discard</Button>}
+        {dirty && !saving && <Button variant="ghost" onClick={() => { setDraft(null); setOpened(undefined); }}>Discard</Button>}
         <Button
-          disabled={!dirty || blocked}
+          disabled={!dirty || blocked || saving}
           onClick={() => {
-            update(() => ({ rates: all.map(toRule) }));
-            setDraft(null);
-            setOpened(undefined);
-            toast.success("New rates are live on the booking page");
+            const next = all.map(toRule);
+            save(async () => (demo ? (update(() => ({ rates: next })), {}) : saveRates(next)), "New rates are live on the booking page", () => {
+              setDraft(null);
+              setOpened(undefined);
+            });
           }}
         >
-          Publish rates
+          {saving ? "Publishing…" : "Publish rates"}
         </Button>
       </PageHead>
       <Panel title="Rate categories" note="Price per court, per hour. Changes go live when you publish. Bookings already made keep the price they were sold at.">

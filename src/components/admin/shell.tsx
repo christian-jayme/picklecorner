@@ -4,13 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { BadgePercent, CalendarDays, ChartNoAxesColumn, ConciergeBell, ExternalLink, LayoutDashboard, LogOut, PanelsTopLeft, RotateCcw, Tags, Users } from "lucide-react";
-import { createContext, use, type ReactNode } from "react";
+import { createContext, use, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import { signOut } from "@/app/login/actions";
 import { Logo } from "@/components/site/logo";
 import { ClientOnly } from "@/components/ui/client-only";
 import { resetDemo } from "@/lib/store";
-import { canOpen, ROLES, type Staff } from "@/lib/staff";
+import { canOpen, ROLES, type Result, type Staff } from "@/lib/staff";
 import { cn } from "@/lib/utils";
 
 const StaffContext = createContext<{ staff: Staff; demo: boolean } | null>(null);
@@ -74,13 +74,26 @@ export function AdminShell({ staff, demo, children }: { staff: Staff; demo: bool
       </aside>
       <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">
         <p className="mb-8 rounded-xl bg-ball/10 px-4 py-3 text-sm text-ball">
-          {demo ? <>Demo, viewing as {ROLES[staff.role].label}. Bookings are samples and changes save in this browser only.</> : <>Bookings, prices and promotions here are still samples saved in this browser. Staff accounts are real.</>}
+          {demo ? <>Demo, viewing as {ROLES[staff.role].label}. Bookings are samples and changes save in this browser only.</> : <>Bookings, reports and landing page text are still samples saved in this browser. Prices, vouchers and staff accounts are real.</>}
         </p>
         <ClientOnly>{children}</ClientOnly>
       </main>
     </div>
     </StaffContext>
   );
+}
+
+/** Runs a save and reports how it went. */
+export function useSave() {
+  const [saving, start] = useTransition();
+  const save = (job: () => Promise<Result>, done: string, after?: () => void) =>
+    start(async () => {
+      const result = await job().catch((): Result => ({ error: "Something went wrong. Please try again." }));
+      if (result.error) return void toast.error(result.error);
+      toast.success(done);
+      if (after) start(after);
+    });
+  return [saving, save] as const;
 }
 
 export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
@@ -102,9 +115,9 @@ export function Panel({ title, note, children, className }: { title?: string; no
   );
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn("flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors", on ? "justify-end bg-ball" : "justify-start bg-surface-3")}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={cn("flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors disabled:opacity-60", on ? "justify-end bg-ball" : "justify-start bg-surface-3")}>
       <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 34 }} className={cn("h-5 w-5 rounded-full", on ? "bg-ink" : "bg-muted")} />
     </button>
   );
