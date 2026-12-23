@@ -1,7 +1,6 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { format } from "date-fns";
 import { Plus, Search, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +9,7 @@ import { bookingsFor, isActive, setStatus, useStore, type Booking } from "@/lib/
 import { cn, minutesToLabel, toISODate } from "@/lib/utils";
 import { COURTS, VENUE, getCourt } from "@/lib/venue";
 import { SlotDrawer } from "./calendar";
+import { Clock } from "./clock";
 import { PageHead, Panel, useStaff } from "./shell";
 
 type Tab = "expected" | "in" | "missed";
@@ -82,7 +82,7 @@ export function FrontDesk() {
 
   return (
     <>
-      <PageHead title="Front desk"><p className="text-muted tabular-nums">{format(now, "EEEE, MMMM d · h:mm a")}</p></PageHead>
+      <PageHead title="Front desk"><Clock /></PageHead>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {COURTS.map((c) => {

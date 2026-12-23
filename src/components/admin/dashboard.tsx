@@ -7,6 +7,7 @@ import { bookingsFor, isSale, useStore } from "@/lib/store";
 import { lastDays, sumRevenue, utilization } from "@/lib/metrics";
 import { formatPeso, minutesToLabel } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
+import { Clock } from "./clock";
 import { RevenueBars } from "./charts";
 import { PageHead, Panel } from "./shell";
 
@@ -29,7 +30,7 @@ export function Dashboard() {
   ];
   return (
     <>
-      <PageHead title="Today at a glance" />
+      <PageHead title="Today at a glance"><Clock /></PageHead>
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {kpis.map((k) => (
           <Panel key={k.label} className="p-5">
