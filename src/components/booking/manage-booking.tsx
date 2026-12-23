@@ -9,7 +9,7 @@ import { ChangeTime } from "@/components/change-time";
 import { Logo } from "@/components/site/logo";
 import { Button, LinkButton } from "@/components/ui/button";
 import { manilaToday } from "@/lib/booking-window";
-import { canShorten, lengthLabel, rangeLabel, runOf, type Change } from "@/lib/slots";
+import { lengthLabel, rangeLabel, runOf, type Change } from "@/lib/slots";
 import { bookingsFor, changeSample, isActive, slotAt, useStore, type Booking } from "@/lib/store";
 import { useCatalogue } from "@/lib/use-catalogue";
 import { formatPeso, localMobile } from "@/lib/utils";
@@ -21,7 +21,7 @@ const upcoming = (b: Booking) => (b.status === "confirmed" || b.status === "chec
 
 const post = (body: object) => fetch("/api/manage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-/** Players find a booking with its reference and mobile number, then add time or take some off. */
+/** Players find a booking with its reference and mobile number, then add time. Only staff can take time off. */
 export function ManageBooking() {
   const params = useSearchParams();
   const store = useStore();
@@ -61,7 +61,7 @@ export function ManageBooking() {
         <LinkButton href="/book" size="sm" variant="outline">Book a court</LinkButton>
       </header>
       <h1 className="display text-4xl sm:text-5xl">Change a booking.</h1>
-      <p className="mt-4 leading-relaxed text-muted">Add time whenever the court is free. You can take time off until the day before you play.</p>
+      <p className="mt-4 leading-relaxed text-muted">Add time whenever the court is free. To play a shorter time, message us or call the front desk.</p>
 
       <form className="mt-8 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); find(); }}>
         <label className="block text-sm"><span className="mb-2 block text-muted">Booking reference</span><input required className="field font-mono" autoComplete="off" value={reference} onChange={(e) => setReference(e.target.value.toUpperCase())} /></label>
@@ -89,7 +89,6 @@ function Play({ play, demo, who, onChanged }: { play: Booking[]; demo: boolean; 
   const day = parseISO(date);
   const start = play[0].startMinute;
   const end = play[play.length - 1].endMinute;
-  const mayShorten = canShorten(date);
 
   useEffect(() => {
     if (!open || demo) return;
@@ -144,21 +143,21 @@ function Play({ play, demo, who, onChanged }: { play: Booking[]; demo: boolean; 
           <h2 className="text-xl font-medium tracking-[-0.02em]">{rangeLabel(start, end)}</h2>
           <p className="mt-1 text-sm text-muted">{format(day, "EEEE, MMMM d")} · {getCourt(courtId)?.name} · {lengthLabel(end - start)}</p>
         </div>
-        {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Change time</Button>}
+        {!open && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Add time</Button>}
       </div>
       {open && (
         <div className="mt-5 space-y-5 border-t border-line pt-5">
           {!demo && !taken ? <p role="status" className="text-sm text-muted">Checking what&rsquo;s free</p> : (
-            <ChangeTime play={play} day={day} isFree={isFree} earliest={earliest} shorten={mayShorten} rates={rates} promotions={promotions}>
+            <ChangeTime play={play} day={day} isFree={isFree} earliest={earliest} shorten={false} rates={rates} promotions={promotions}>
               {(plan, from, to) => (
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <p className="text-sm text-muted"><span className="block text-[15px] text-cream">{plan.kind === "extend" ? `${lengthLabel(plan.minutes)} more` : `${lengthLabel(plan.minutes)} less`}</span>{plan.kind === "extend" ? "Pay now to keep the time" : `We'll refund ${formatPeso(plan.amount)}`}</p>
-                  <Button loading={saving} onClick={() => save(plan, from, to)}>{plan.kind === "extend" ? `Add for ${formatPeso(plan.amount)}` : "Shorten booking"}</Button>
+                  <p className="text-sm text-muted"><span className="block text-[15px] text-cream">{lengthLabel(plan.minutes)} more</span>Pay now to keep the time</p>
+                  <Button loading={saving} onClick={() => save(plan, from, to)}>Add for {formatPeso(plan.amount)}</Button>
                 </div>
               )}
             </ChangeTime>
           )}
-          {!mayShorten && <ContactDesk>You&rsquo;re playing today, so time can&rsquo;t be taken off online. Message us or call the front desk and we&rsquo;ll see what we can do.</ContactDesk>}
+          <ContactDesk>Want to play a shorter time? Message us or call the front desk and we&rsquo;ll change it for you.</ContactDesk>
         </div>
       )}
     </article>

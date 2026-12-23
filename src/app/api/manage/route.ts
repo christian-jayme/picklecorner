@@ -3,7 +3,7 @@ import { z } from "zod";
 import { changeArgs, priceDay, readPlayerBookings } from "@/lib/bookings";
 import { readCatalogue } from "@/lib/catalogue";
 import { createCheckoutSession, paymongoConfigured } from "@/lib/paymongo";
-import { canShorten, planChange, rangeLabel, runOf } from "@/lib/slots";
+import { planChange, rangeLabel, runOf } from "@/lib/slots";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 import { localMobile } from "@/lib/utils";
 import { VENUE, getCourt } from "@/lib/venue";
@@ -19,9 +19,8 @@ const schema = z.discriminatedUnion("action", [
 ]);
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
-const TODAY = "It's the day of play, so time can't be taken off here. Please message us.";
 
-/** A player looking up their booking, adding time to it or taking time off. */
+/** A player looking up their booking or adding time to it. Only staff can take time off. */
 export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail("Check your reference and mobile number.", 400);
@@ -40,15 +39,10 @@ export async function POST(req: Request) {
     const catalogue = await readCatalogue();
     const plan = planChange(play, priceDay(booking.date), input.from, input.to, catalogue?.rates, catalogue?.promotions);
     if (!plan) return fail("Those times can't be used.", 400);
+    if (plan.kind === "shorten") return fail("To take time off your booking, please message us or call the front desk.", 403);
     if (plan.amount !== input.amount) return fail("The price has changed. Refresh the page and check it again.", 409);
     const db = supabaseAdmin();
     const args = { p_actor: null, ...changeArgs(play, input.from, input.to) };
-
-    if (plan.kind === "shorten") {
-      if (!canShorten(booking.date)) return fail(TODAY, 400);
-      const { error } = await db.rpc("shorten_play", { ...args, p_totals: plan.totals });
-      return error ? refused(error) : NextResponse.json({ ok: true });
-    }
 
     if (!paymongoConfigured) return fail("Paying online isn't set up yet. Please message us and we'll add the time for you.", 503);
     const { data: group, error } = await db.rpc("extend_play", { ...args, p_before: plan.before, p_after: plan.after, p_method: null, p_hold_minutes: VENUE.holdMinutes });
@@ -80,7 +74,7 @@ export async function POST(req: Request) {
 
 function refused(error: { code?: string; message: string }) {
   if (error.code === "23P01" || error.message.includes("court_closed")) return fail("Someone just took that time. Please pick another.", 409);
-  if (error.message.includes("too_late")) return fail(TODAY, 400);
+  if (error.message.includes("too_late")) return fail("That time has already started. Look up your booking again.", 400);
   if (error.message.includes("booking_changed")) return fail("That booking has changed. Look it up again.", 409);
   console.error(error.code, error.message);
   return fail("Couldn't save that. Please try again.", 500);
