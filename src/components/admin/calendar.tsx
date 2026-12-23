@@ -88,13 +88,13 @@ export function CalendarBoard() {
       </div>}
 
       <AnimatePresence>
-        {sel && <SlotDrawer key={`${sel.courtId}${sel.m}`} date={date} {...sel} booking={at(sel.courtId, sel.m)} onClose={() => setSel(null)} />}
+        {sel && <SlotDrawer key={`${sel.courtId}${sel.m}`} date={date} {...sel} list={list} booking={at(sel.courtId, sel.m)} onClose={() => setSel(null)} />}
       </AnimatePresence>
     </>
   );
 }
 
-export function SlotDrawer({ date, courtId, m, booking: current, onClose }: { date: Date; courtId: string; m: number; booking?: Booking; onClose: () => void }) {
+export function SlotDrawer({ date, courtId, m, list, booking: current, onClose }: { date: Date; courtId: string; m: number; list: Booking[]; booking?: Booking; onClose: () => void }) {
   // Stays as it was opened, so a refresh behind it can't swap the form for something else mid-use
   const [booking] = useState(current);
   const { rates, promotions } = useCatalogue();
@@ -105,8 +105,15 @@ export function SlotDrawer({ date, courtId, m, booking: current, onClose }: { da
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [method, setMethod] = useState<Method>("Cash");
-  const price = priceForSlot(courtId, date, m, rates, promotions).price;
+  const [start, setStart] = useState(m);
+  const [opened] = useState(() => new Date());
   const iso = toISODate(date);
+  const priceAt = (h: number) => priceForSlot(courtId, date, h, rates, promotions).price;
+  const price = priceAt(start);
+  // Open hours on this court. Hours already over are left out, unless that's the one that was clicked.
+  const from = iso === toISODate(opened) ? opened.getHours() * 60 : 0;
+  const times = HOURS.filter((h) => h === m || h === start || (h >= from && !slotAt(list, courtId, h)))
+    .map((h) => ({ value: h, label: `${minutesToLabel(h)} – ${minutesToLabel(h + 60)} · ${formatPeso(priceAt(h))}` }));
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -114,11 +121,11 @@ export function SlotDrawer({ date, courtId, m, booking: current, onClose }: { da
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
 
-  const slot = { date: iso, courtId, startMinute: m };
+  const slot = { date: iso, courtId, startMinute: start };
   const sell = () => {
     // Someone paying at the counter for the hour that's running is already here
     const now = new Date();
-    walkIn({ ...slot, name, mobile, method, price }, iso === toISODate(now) && now.getHours() * 60 === m, onClose);
+    walkIn({ ...slot, name, mobile, method, price }, iso === toISODate(now) && now.getHours() * 60 === start, onClose);
   };
   const cancel = (b: Booking) => {
     const refund = !demo && b.source === "online";
@@ -131,7 +138,7 @@ export function SlotDrawer({ date, courtId, m, booking: current, onClose }: { da
         <div className="flex items-start justify-between">
           <div>
             <h2 className="display text-2xl">{booking ? booking.name : "Open slot"}</h2>
-            <p className="mt-2 text-sm text-muted">{getCourt(courtId)?.name} · {format(date, "EEE, MMM d")} · {minutesToLabel(m)}</p>
+            <p className="mt-2 text-sm text-muted">{getCourt(courtId)?.name} · {format(date, "EEE, MMM d")} · {minutesToLabel(booking ? m : start)}</p>
           </div>
           <button aria-label="Close" autoFocus onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full hairline"><X className="h-4 w-4" /></button>
         </div>
@@ -157,6 +164,9 @@ export function SlotDrawer({ date, courtId, m, booking: current, onClose }: { da
           </>
         ) : (
           <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!saving) sell(); }}>
+            <label className="block text-sm"><span className="mb-2 block text-muted">Time</span>
+              <Select value={start} onChange={setStart} options={times} />
+            </label>
             <label className="block text-sm"><span className="mb-2 block text-muted">Player name</span><input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className="block text-sm"><span className="mb-2 block text-muted">Mobile (optional)</span><input type="tel" className="field" value={mobile} onChange={(e) => setMobile(e.target.value)} /></label>
             <label className="block text-sm"><span className="mb-2 block text-muted">Paid with</span>

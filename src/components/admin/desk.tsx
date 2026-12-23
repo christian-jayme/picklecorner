@@ -172,7 +172,7 @@ export function FrontDesk() {
       </>}
 
       <AnimatePresence>
-        {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} booking={slotAt(list, sel.courtId, sel.m)} onClose={() => setSel(null)} />}
+        {sel && <SlotDrawer key={`${toISODate(now)}${sel.courtId}${sel.m}`} date={now} {...sel} list={list} booking={slotAt(list, sel.courtId, sel.m)} onClose={() => setSel(null)} />}
       </AnimatePresence>
     </>
   );
