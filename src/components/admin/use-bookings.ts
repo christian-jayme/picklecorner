@@ -2,9 +2,10 @@
 
 import { addDays, parseISO } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { addWalkIn, blockSlot, reopenSlot, setBookingStatus } from "@/app/admin/bookings/actions";
+import { addWalkIn, blockSlot, changeTime, reopenSlot, setBookingStatus } from "@/app/admin/bookings/actions";
 import type { Result } from "@/lib/staff";
-import { addBookings, bookingsFor, isActive, setStatus, useStore, type Booking, type Method } from "@/lib/store";
+import type { Change } from "@/lib/slots";
+import { addBookings, bookingsFor, changeSample, isActive, setStatus, slotId, useStore, type Booking, type Method } from "@/lib/store";
 import { bookingReference, toISODate } from "@/lib/utils";
 import { useSave, useStaff } from "./shell";
 
@@ -66,7 +67,7 @@ export function useBookings(from: string, to = from) {
 }
 const NONE: Booking[] = [];
 
-export interface WalkIn { date: string; courtId: string; startMinute: number; name: string; mobile: string; method: Method; price: number }
+export interface WalkIn { date: string; courtId: string; startMinute: number; endMinute: number; name: string; mobile: string; method: Method; price: number }
 
 /** Changes to bookings, saved to the database or to this browser in the demo. */
 export function useBookingActions() {
@@ -84,15 +85,19 @@ export function useBookingActions() {
         await Promise.all([...lists].map((refresh) => refresh()));
       }
     }, done, after);
-  const addSample = (b: Omit<WalkIn, "price"> & { price: number; status: Booking["status"] }) =>
-    addBookings([{ ...b, id: `${b.date}|${b.courtId}|${b.startMinute}`, reference: bookingReference(), source: "walk_in", by: staff.name }]);
+  const addSample = (b: WalkIn & { status: Booking["status"] }) => {
+    const reference = bookingReference();
+    addBookings([{ ...b, id: slotId(b, reference), reference, source: "walk_in", by: staff.name }]);
+  };
 
   return {
     saving,
     walkIn: (w: WalkIn, here: boolean, after: () => void) =>
       run(() => addWalkIn(w), () => addSample({ ...w, name: w.name.trim() || "Walk-in", mobile: w.mobile.trim(), status: here ? "checked_in" : "confirmed" }), here ? "Walk-in saved and checked in" : "Walk-in saved", after),
-    block: ({ date, courtId, startMinute }: Pick<WalkIn, "date" | "courtId" | "startMinute">, after: () => void) =>
-      run(() => blockSlot({ date, courtId, startMinute }), () => addSample({ date, courtId, startMinute, name: "Closed", mobile: "", method: "Cash", price: 0, status: "blocked" }), "Slot blocked", after),
+    block: (slot: Pick<WalkIn, "date" | "courtId" | "startMinute" | "endMinute">, after: () => void) =>
+      run(() => blockSlot(slot), () => addSample({ ...slot, name: "Closed", mobile: "", method: "Cash", price: 0, status: "blocked" }), "Slot blocked", after),
+    change: (play: Booking[], plan: Change, from: number, to: number, method: Method, done: string, after: () => void) =>
+      run(() => changeTime({ id: play[0].id, date: play[0].date, from, to, amount: plan.amount, method }), () => changeSample(play, plan, from, to, { method, source: "walk_in", by: staff.name }), done, after),
     reopen: (b: Booking, after: () => void) => run(() => reopenSlot(b.id), () => setStatus(b.id, "cancelled", staff.name), "Slot reopened", after),
     mark: (list: Booking[], status: "checked_in" | "no_show" | "cancelled", done: string, after?: () => void) =>
       run(() => setBookingStatus(list.map((b) => b.id), status), () => list.forEach((b) => setStatus(b.id, status, staff.name)), done, after),

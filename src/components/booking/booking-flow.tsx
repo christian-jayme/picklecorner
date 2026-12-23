@@ -16,7 +16,8 @@ import { CourtLoader, Skeleton } from "@/components/ui/loaders";
 import { isPast } from "@/lib/availability";
 import { MAX_HOURS_PER_DAY, MAX_ORDER_HOURS, lastBookable, maxSessions, repeatDates } from "@/lib/booking-window";
 import { computeTotals, priceForSlot } from "@/lib/pricing";
-import { addBookings, bookingsFor, isActive, redeemCode, useStore, type Method } from "@/lib/store";
+import { STARTS, STEP, joinSlots, lengthLabel, priceForRange, rangeLabel, type Range } from "@/lib/slots";
+import { addBookings, bookingsFor, isActive, redeemCode, slotAt, slotId, useStore, type Booking, type Method } from "@/lib/store";
 import { bookingReference, cn, formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { useCatalogue } from "@/lib/use-catalogue";
 import { ADDONS, COURTS, VENUE, getCourt, type PromoCode } from "@/lib/venue";
@@ -30,8 +31,11 @@ const METHODS: { name: Method; note: string; icon: typeof QrCode }[] = [
   { name: "Maya", note: "Wallet or Maya card", icon: Wallet },
   { name: "Card", note: "Visa or Mastercard", icon: CreditCard },
 ];
-const HOURS = Array.from({ length: (VENUE.hours.close - VENUE.hours.open) / VENUE.slotMinutes }, (_, i) => VENUE.hours.open + i * VENUE.slotMinutes);
 const keyOf = (courtId: string, m: number) => `${courtId}|${m}`;
+
+const takenOn = (list: Booking[]) => new Set(COURTS.flatMap((c) => STARTS.filter((m) => slotAt(list, c.id, m)).map((m) => keyOf(c.id, m))));
+const minutesOf = (list: Range[]) => list.reduce((a, s) => a + s.endMinute - s.startMinute, 0);
+const rangeKey = (s: Range) => `${s.date}|${s.courtId}|${s.startMinute}`;
 
 const holdDeadline = () => Date.now() + VENUE.holdMinutes * 60_000;
 
@@ -96,27 +100,25 @@ export function BookingFlow() {
   const taken = useMemo(() => {
     if (live?.mode !== "demo") return live?.days ?? {};
     return Object.fromEntries(
-      dates.map((d) => [d, new Set(bookingsFor(parseISO(d), store).filter(isActive).map((b) => keyOf(b.courtId, b.startMinute)))]),
+      dates.map((d) => [d, takenOn(bookingsFor(parseISO(d), store).filter(isActive))]),
     );
   }, [live, dates, store]);
   const busy = taken[iso] ?? new Set<string>();
 
   const demo = live?.mode === "demo";
-  const price = (courtId: string, m: number, on = date) => priceForSlot(courtId, on, m, rates, promotions);
-
-  // Every picked hour on every date, split into what can be booked and what someone already has
+  // Every picked half hour on every date, split into what can be booked and what someone already has
   const wantedSlots = dates.flatMap((d) =>
-    picked
-      .map((k) => {
-        const [courtId, m] = k.split("|");
-        return { key: `${d}|${k}`, date: d, courtId, startMinute: Number(m), free: !taken[d]?.has(k), price: price(courtId, Number(m), parseISO(d)).price };
-      })
-      .sort((a, b) => a.startMinute - b.startMinute || a.courtId.localeCompare(b.courtId)),
+    picked.map((k) => {
+      const [courtId, minute] = k.split("|");
+      const m = Number(minute);
+      return { date: d, courtId, startMinute: m, free: !taken[d]?.has(k), price: priceForRange(courtId, parseISO(d), m, m + STEP, rates, promotions) };
+    }),
   );
-  const slots = wantedSlots.filter((s) => s.free);
-  const skipped = wantedSlots.filter((s) => !s.free);
+  const slots = joinSlots(wantedSlots.filter((s) => s.free));
+  const skipped = joinSlots(wantedSlots.filter((s) => !s.free));
+  const minutes = minutesOf(slots);
   const sessions = new Set(slots.map((s) => s.date)).size;
-  const tooMany = slots.length > MAX_ORDER_HOURS;
+  const tooMany = minutes > MAX_ORDER_HOURS * 60;
   const subtotal = slots.reduce((a, s) => a + s.price, 0);
   const addonTotal = ADDONS.reduce((a, x) => a + x.price * (addons[x.id] ?? 0), 0);
   const totals = computeTotals(subtotal, addonTotal, code, demo ? store.promoCodes : checked);
@@ -134,11 +136,15 @@ export function BookingFlow() {
   };
 
   const toggle = (k: string) => {
-    if (!picked.includes(k) && picked.length >= MAX_HOURS_PER_DAY) {
-      toast(`You can book up to ${MAX_HOURS_PER_DAY} court-hours a day.`);
-      return;
-    }
-    setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
+    if (picked.includes(k)) return setPicked(picked.filter((x) => x !== k));
+    const [courtId, minute] = k.split("|");
+    const m = Number(minute);
+    // A second tap on the same court fills the time in between, as long as all of it is free
+    const near = picked.filter((x) => x.startsWith(`${courtId}|`)).map((x) => Number(x.split("|")[1])).sort((a, b) => Math.abs(a - m) - Math.abs(b - m))[0];
+    const between = near === undefined ? [] : STARTS.filter((x) => x > Math.min(near, m) && x < Math.max(near, m)).map((x) => keyOf(courtId, x));
+    const next = [...picked, ...(between.some((x) => busy.has(x)) ? [] : between), k];
+    if (next.length * STEP > MAX_HOURS_PER_DAY * 60) return void toast(`You can book up to ${MAX_HOURS_PER_DAY} court-hours a day.`);
+    setPicked(next);
   };
 
   const next = () => {
@@ -175,11 +181,12 @@ export function BookingFlow() {
         const ratio = subtotal ? Math.max(0, subtotal - totals.discount) / subtotal : 0;
         addBookings(
           slots.map((s) => ({
-            id: `${s.date}|${s.courtId}|${s.startMinute}`,
+            id: slotId(s, ref),
             reference: ref,
             date: s.date,
             courtId: s.courtId,
             startMinute: s.startMinute,
+            endMinute: s.endMinute,
             name: form.name.trim(),
             mobile,
             method,
@@ -198,7 +205,7 @@ export function BookingFlow() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          slots: slots.map(({ date, courtId, startMinute }) => ({ date, courtId, startMinute })),
+          slots: slots.map(({ date, courtId, startMinute, endMinute }) => ({ date, courtId, startMinute, endMinute })),
           addons,
           promoCode: totals.promo?.code,
           total: totals.total,
@@ -229,13 +236,13 @@ export function BookingFlow() {
     go(0);
   };
 
-  // One line per court and hour, however many times it repeats
-  const grouped = new Map<string, { key: string; courtId: string; startMinute: number; price: number; n: number }>();
+  // One line per court and time, however many times it repeats
+  const grouped = new Map<string, { key: string; courtId: string; startMinute: number; endMinute: number; price: number; n: number }>();
   for (const s of slots) {
-    const k = `${s.courtId}|${s.startMinute}|${s.price}`;
+    const k = `${s.courtId}|${s.startMinute}|${s.endMinute}|${s.price}`;
     const g = grouped.get(k);
     if (g) g.n++;
-    else grouped.set(k, { key: k, courtId: s.courtId, startMinute: s.startMinute, price: s.price, n: 1 });
+    else grouped.set(k, { key: k, courtId: s.courtId, startMinute: s.startMinute, endMinute: s.endMinute, price: s.price, n: 1 });
   }
   const lines = [...grouped.values()];
 
@@ -243,7 +250,7 @@ export function BookingFlow() {
     <div className="rounded-xl hairline bg-surface p-6">
       <p className="mb-5 text-[15px] text-muted">Your booking</p>
       {slots.length === 0 ? (
-        <p className="text-sm text-muted">Tap an open slot to start. You can pick several courts and hours.</p>
+        <p className="text-sm text-muted">Tap your start time, then your last half hour on the same court. The time in between is added for you.</p>
       ) : (
         <ul className="space-y-3">
           {dates.length > 1 && (
@@ -265,7 +272,7 @@ export function BookingFlow() {
               >
                 <span>
                   {getCourt(s.courtId)?.name}
-                  <span className="block text-xs text-muted">{dates.length > 1 ? minutesToLabel(s.startMinute) : `${format(date, "EEE, MMM d")} · ${minutesToLabel(s.startMinute)}`}{dates.length > 1 && ` · ${formatPeso(s.price)} × ${s.n}`}</span>
+                  <span className="block text-xs text-muted">{dates.length > 1 ? rangeLabel(s.startMinute, s.endMinute) : `${format(date, "EEE, MMM d")} · ${rangeLabel(s.startMinute, s.endMinute)}`}{dates.length > 1 && ` · ${formatPeso(s.price)} × ${s.n}`}</span>
                 </span>
                 <span className="tabular-nums">{formatPeso(s.price * s.n)}</span>
               </motion.li>
@@ -274,7 +281,7 @@ export function BookingFlow() {
           {skipped.length > 0 && (
             <li className="rounded-lg bg-white/5 p-3 text-xs leading-relaxed text-muted">
               <span className="block text-cream">Already taken, so not included or charged:</span>
-              {skipped.map((s) => <span key={s.key} className="block">{format(parseISO(s.date), "MMM d")}, {getCourt(s.courtId)?.name}, {minutesToLabel(s.startMinute)}</span>)}
+              {skipped.map((s) => <span key={rangeKey(s)} className="block">{format(parseISO(s.date), "MMM d")}, {getCourt(s.courtId)?.name}, {rangeLabel(s.startMinute, s.endMinute)}</span>)}
             </li>
           )}
           {ADDONS.filter((a) => addons[a.id]).map((a) => (
@@ -304,7 +311,10 @@ export function BookingFlow() {
     <div ref={top} className="mx-auto w-full max-w-6xl px-4 pb-36 pt-6 sm:px-6 lg:pb-20">
       <header className="mb-10 flex items-center justify-between">
         <Link href="/" aria-label="PickleCorner home"><Logo /></Link>
-        {demo && <span className="rounded-full bg-ball/10 px-3 py-1 text-xs text-ball">Demo: no real payment</span>}
+        <span className="flex items-center gap-4">
+          {demo && <span className="hidden rounded-full bg-ball/10 px-3 py-1 text-xs text-ball sm:inline">Demo: no real payment</span>}
+          <Link href="/book/manage" className="text-sm text-muted hover:text-cream">Change a booking</Link>
+        </span>
       </header>
 
       <ol className="mb-10 grid grid-cols-4 gap-2" aria-label="Booking steps">
@@ -356,6 +366,7 @@ export function BookingFlow() {
                   />
                   <RepeatPicker weeks={weeks} count={count} max={max} dates={dates} onWeeks={setWeeks} onCount={setWanted} />
 
+                  <p className="mb-3 text-sm text-muted">Tap your start time, then your last half hour. Prices are per half hour.</p>
                   <div className="sticky top-0 z-10 grid grid-cols-[3rem_repeat(4,1fr)] gap-1.5 bg-ink/90 py-3 text-center text-[0.7rem] backdrop-blur sm:grid-cols-[4rem_repeat(4,1fr)] sm:gap-2 sm:text-sm">
                     <span />
                     {COURTS.map((c) => (
@@ -372,17 +383,18 @@ export function BookingFlow() {
                       <Button variant="outline" onClick={() => setReload((n) => n + 1)}>Try again</Button>
                     </div>
                   ) : (
-                    <motion.div key={iso + ready} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }} className="space-y-1.5 sm:space-y-2">
-                      {HOURS.map((m) => (
-                        <div key={m} className="grid grid-cols-[3rem_repeat(4,1fr)] items-center gap-1.5 sm:grid-cols-[4rem_repeat(4,1fr)] sm:gap-2">
-                          <span className="text-xs text-muted">{minutesToLabel(m)}</span>
+                    <motion.div key={iso + ready} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }} className="space-y-1">
+                      {STARTS.map((m) => (
+                        <div key={m} className={cn(m % 60 !== 0 && "!mb-2.5", "grid grid-cols-[3rem_repeat(4,1fr)] items-center gap-1.5 sm:grid-cols-[4rem_repeat(4,1fr)] sm:gap-2")}>
+                          <span className={cn("text-xs", m % 60 ? "text-dim" : "text-cream")}>{minutesToLabel(m)}</span>
                           {COURTS.map((c) => {
                             const k = keyOf(c.id, m);
-                            if (!ready) return <Skeleton key={k} className="h-12" />;
+                            if (!ready) return <Skeleton key={k} className="h-10" />;
                             const past = isPast(date, m, today);
                             const off = past || busy.has(k);
                             const on = picked.includes(k);
-                            const p = price(c.id, m);
+                            const promo = priceForSlot(c.id, date, m, rates, promotions).promo;
+                            const half = formatPeso(priceForRange(c.id, date, m, m + STEP, rates, promotions));
                             const label = `${c.name}, ${minutesToLabel(m)}`;
                             return (
                               <motion.button
@@ -390,17 +402,17 @@ export function BookingFlow() {
                                 whileTap={off ? undefined : { scale: 0.94 }}
                                 disabled={off}
                                 aria-pressed={on}
-                                aria-label={off ? `${label}, unavailable` : `${label}, ${formatPeso(p.price)}`}
+                                aria-label={off ? `${label}, unavailable` : `${label}, ${half}`}
                                 onClick={() => toggle(k)}
                                 className={cn(
-                                  "relative h-12 rounded-xl text-xs font-medium tabular-nums transition-colors duration-300 sm:text-sm",
+                                  "relative h-10 rounded-xl text-xs font-medium tabular-nums transition-colors duration-300 sm:text-sm",
                                   on && "bg-ball text-ink",
                                   !on && !off && "hairline bg-surface hover:border-ball/60 hover:bg-ball/10",
                                   off && "cursor-not-allowed bg-white/[0.02] font-normal text-dim",
                                 )}
                               >
-                                {on ? <Check className="mx-auto h-4 w-4" /> : off ? (past ? "–" : "Taken") : formatPeso(p.price)}
-                                {p.promo && !off && !on && <Tag className="absolute right-1.5 top-1.5 h-2.5 w-2.5 text-ball" />}
+                                {on ? <Check className="mx-auto h-4 w-4" /> : off ? (past ? "–" : "Taken") : half}
+                                {promo && !off && !on && <Tag className="absolute right-1.5 top-1.5 h-2.5 w-2.5 text-ball" />}
                               </motion.button>
                             );
                           })}
@@ -523,11 +535,11 @@ export function BookingFlow() {
           <aside className="lg:sticky lg:top-6">
             <div className={cn(step === 0 && !(weeks && picked.length) && "hidden lg:block")}>{summary}</div>
             {tooMany && (
-              <div className="mt-4"><ContactDesk>That&rsquo;s {slots.length} court-hours. We take up to {MAX_ORDER_HOURS} online, so please message us or call the front desk for a booking this big.</ContactDesk></div>
+              <div className="mt-4"><ContactDesk>That&rsquo;s {minutes / 60} court-hours. We take up to {MAX_ORDER_HOURS} online, so please message us or call the front desk for a booking this big.</ContactDesk></div>
             )}
             <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-ink/90 p-4 backdrop-blur-xl lg:static lg:mt-4 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               <span className="flex-1 text-sm lg:hidden">
-                <span className="block text-xs text-muted">{slots.length} {slots.length === 1 ? "slot" : "slots"}{sessions > 1 && ` in ${sessions} sessions`}</span>
+                <span className="block text-xs text-muted">{minutes ? lengthLabel(minutes) : "Nothing picked"}{sessions > 1 && ` in ${sessions} sessions`}</span>
                 <span className="font-display text-xl font-semibold tracking-[-0.03em] tabular-nums">{formatPeso(totals.total)}</span>
               </span>
               <Button size="lg" className="lg:w-full" disabled={!slots.length || !allReady || tooMany} loading={paying} onClick={step === 2 ? pay : next}>
@@ -577,7 +589,7 @@ function Hold({ until, onExpire, paused }: { until: number; onExpire: () => void
 
 interface TicketProps {
   reference: string;
-  slots: { key: string; date: string; courtId: string; startMinute: number }[];
+  slots: Range[];
   total: number;
   name: string;
   method: Method;
@@ -609,9 +621,9 @@ function Ticket({ reference, slots, total, name, method }: TicketProps) {
                 <p className={cn("font-semibold tracking-[-0.03em]", dates.length > 1 ? "text-base" : "text-xl")}>{format(parseISO(d), "EEEE, MMMM d")}</p>
                 <ul className="mt-1.5 space-y-1.5 text-sm">
                   {slots.filter((s) => s.date === d).map((s) => (
-                    <li key={s.key} className="flex justify-between">
+                    <li key={rangeKey(s)} className="flex justify-between">
                       <span>{getCourt(s.courtId)?.name}</span>
-                      <span>{minutesToLabel(s.startMinute)} – {minutesToLabel(s.startMinute + VENUE.slotMinutes)}</span>
+                      <span>{rangeLabel(s.startMinute, s.endMinute)}</span>
                     </li>
                   ))}
                 </ul>
@@ -624,7 +636,10 @@ function Ticket({ reference, slots, total, name, method }: TicketProps) {
           </p>
         </div>
       </motion.div>
-      <LinkButton href="/" variant="outline" className="mt-8">Back to home</LinkButton>
+      <div className="mt-8 flex justify-center gap-3">
+        <LinkButton href={`/book/manage?ref=${reference}`} variant="outline">Change this booking</LinkButton>
+        <LinkButton href="/" variant="ghost">Back to home</LinkButton>
+      </div>
     </div>
   );
 }

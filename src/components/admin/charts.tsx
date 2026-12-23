@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { format } from "date-fns";
 import { useState } from "react";
-import type { DayStat } from "@/lib/metrics";
+import { courtHours, type DayStat } from "@/lib/metrics";
 import { cn, formatPeso, minutesToLabel } from "@/lib/utils";
 import { COURTS, VENUE } from "@/lib/venue";
 
@@ -19,7 +19,7 @@ export function RevenueBars({ days }: { days: DayStat[] }) {
   return (
     <div className="mt-6">
       <p className="mb-3 h-5 text-sm text-muted" aria-live="polite">
-        {h ? <><span className="text-cream">{formatPeso(h.revenue)}</span> on {format(h.date, "EEE, MMM d")} · {h.sales.length} court-hours</> : "Hover or tap a bar for the day's total"}
+        {h ? <><span className="text-cream">{formatPeso(h.revenue)}</span> on {format(h.date, "EEE, MMM d")} · {courtHours(h.sales)} court-hours</> : "Hover or tap a bar for the day's total"}
       </p>
       <div className="flex gap-3">
         <div className="flex h-56 flex-col justify-between text-right text-xs tabular-nums text-muted">
@@ -59,13 +59,13 @@ export function RevenueBars({ days }: { days: DayStat[] }) {
   );
 }
 
-export function BarList({ rows }: { rows: { label: string; revenue: number; count: number }[] }) {
+export function BarList({ rows }: { rows: { label: string; revenue: number; hours: number }[] }) {
   const max = Math.max(...rows.map((r) => r.revenue), 1);
   if (!rows.length) return <p className="mt-6 text-sm text-muted">No sales in this period.</p>;
   return (
     <ul className="mt-6 space-y-4">
       {rows.map((r) => (
-        <li key={r.label} className="text-sm" title={`${r.count} court-hours`}>
+        <li key={r.label} className="text-sm" title={`${r.hours} court-hours`}>
           <span className="mb-1.5 flex justify-between">
             <span>{r.label}</span>
             <span className="tabular-nums text-muted">{formatPeso(r.revenue)}</span>
@@ -88,7 +88,12 @@ export function Heatmap({ days }: { days: DayStat[] }) {
   for (const d of days) {
     const wd = (d.date.getDay() + 6) % 7;
     dayCount[wd]++;
-    for (const b of d.sales) counts.set(`${wd}|${b.startMinute}`, (counts.get(`${wd}|${b.startMinute}`) ?? 0) + 1);
+    for (const b of d.sales) {
+      for (let m = b.startMinute; m < b.endMinute; m += VENUE.slotMinutes) {
+        const k = `${wd}|${Math.floor(m / 60) * 60}`;
+        counts.set(k, (counts.get(k) ?? 0) + VENUE.slotMinutes / 60);
+      }
+    }
   }
   const share = (wd: number, m: number) => (counts.get(`${wd}|${m}`) ?? 0) / (dayCount[wd] * COURTS.length || 1);
   const [hw, hm] = hover ? hover.split("|").map(Number) : [];

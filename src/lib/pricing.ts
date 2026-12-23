@@ -7,7 +7,7 @@ export interface SlotPrice {
   promo?: Promotion;
 }
 
-/** Price of a one-hour slot on a court, after automatic promotions. */
+/** Hourly rate on a court at a given time, after automatic promotions. */
 export function priceForSlot(
   courtId: string,
   date: Date,

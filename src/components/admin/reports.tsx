@@ -3,7 +3,7 @@
 import { Download } from "lucide-react";
 import { addDays } from "date-fns";
 import { useMemo, useState } from "react";
-import { groupRevenue, lastDays, sumRevenue, utilization } from "@/lib/metrics";
+import { courtHours, groupRevenue, lastDays, sumRevenue, utilization } from "@/lib/metrics";
 import { formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
 import { Button } from "@/components/ui/button";
@@ -25,14 +25,14 @@ export function Reports() {
   const [range, setRange] = useState(30);
   const { list, ready, error, retry } = useBookings(toISODate(addDays(now, 1 - range)), toISODate(now));
   const days = useMemo(() => lastDays(now, range, list), [now, range, list]);
-  const hours = days.reduce((a, d) => a + d.sales.length, 0);
+  const hours = days.reduce((a, d) => a + courtHours(d.sales), 0);
   const revenue = sumRevenue(days);
 
   const exportCsv = () => {
     const rows = days.flatMap((d) =>
-      d.sales.map((b) => [b.reference, b.date, minutesToLabel(b.startMinute), getCourt(b.courtId)?.name ?? "", b.name, b.method, b.source, b.status, b.price]),
+      d.sales.map((b) => [b.reference, b.date, minutesToLabel(b.startMinute), minutesToLabel(b.endMinute), getCourt(b.courtId)?.name ?? "", b.name, b.method, b.source, b.status, b.price]),
     );
-    const csv = [["Reference", "Date", "Time", "Court", "Customer", "Method", "Source", "Status", "Amount"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+    const csv = [["Reference", "Date", "Start", "End", "Court", "Customer", "Method", "Source", "Status", "Amount"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;

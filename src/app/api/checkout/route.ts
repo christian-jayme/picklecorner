@@ -4,14 +4,16 @@ import { randomUUID } from "node:crypto";
 import { MAX_HOURS_PER_DAY, MAX_ORDER_HOURS, lastBookable, manilaToday } from "@/lib/booking-window";
 import { findCode, readCatalogue } from "@/lib/catalogue";
 import { ADDONS, COURTS, VENUE } from "@/lib/venue";
-import { computeTotals, priceForSlot } from "@/lib/pricing";
-import { bookingReference, localMobile, minutesToLabel } from "@/lib/utils";
+import { priceDay, slotStart } from "@/lib/bookings";
+import { computeTotals } from "@/lib/pricing";
+import { priceForRange, rangeLabel } from "@/lib/slots";
+import { bookingReference, localMobile } from "@/lib/utils";
 import { createCheckoutSession, paymongoConfigured } from "@/lib/paymongo";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 
 const schema = z.object({
   slots: z
-    .array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), courtId: z.string(), startMinute: z.number().int().min(0).max(1440) }))
+    .array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), courtId: z.string(), startMinute: z.number().int().min(0).max(1440), endMinute: z.number().int().min(0).max(1440) }))
     .min(1)
     .max(MAX_ORDER_HOURS),
   addons: z.record(z.string(), z.number().int().min(0).max(20)).default({}),
@@ -30,27 +32,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
   const { slots, addons, promoCode, total: shown, customer } = parsed.data;
-  const startOf = (s: { date: string; startMinute: number }) => new Date(Date.parse(`${s.date}T00:00:00+08:00`) + s.startMinute * 60_000);
-  // Noon UTC falls on the same calendar day in Manila and on a UTC server, so getDay() is right on both
-  const priceDay = (date: string) => new Date(`${date}T12:00:00Z`);
+  const startOf = (s: { date: string; startMinute: number }) => slotStart(s.date, s.startMinute);
+  const endOf = (s: { date: string; endMinute: number }) => slotStart(s.date, s.endMinute);
 
   const last = lastBookable(manilaToday());
   if (slots.some((s) => s.date > last)) {
     return NextResponse.json({ error: `Online booking goes up to ${last}. For later dates, message us on Messenger or call the front desk.` }, { status: 400 });
   }
-  const unique = new Set(slots.map((s) => `${s.date}:${s.courtId}:${s.startMinute}`));
+  const overlap = slots.some((a, i) => slots.slice(i + 1).some((b) => a.date === b.date && a.courtId === b.courtId && a.startMinute < b.endMinute && b.startMinute < a.endMinute));
   const perDay = new Map<string, number>();
-  for (const s of slots) perDay.set(s.date, (perDay.get(s.date) ?? 0) + 1);
+  for (const s of slots) perDay.set(s.date, (perDay.get(s.date) ?? 0) + (s.endMinute - s.startMinute) / 60);
   const badSlot = slots.some(
     (s) =>
       !COURTS.some((c) => c.id === s.courtId) ||
       s.startMinute % VENUE.slotMinutes !== 0 ||
       s.startMinute < VENUE.hours.open ||
-      s.startMinute + VENUE.slotMinutes > VENUE.hours.close ||
+      s.endMinute % VENUE.slotMinutes !== 0 ||
+      s.endMinute <= s.startMinute ||
+      s.endMinute > VENUE.hours.close ||
       !(startOf(s).getTime() > Date.now()), // also catches impossible dates
   );
   const badAddon = Object.keys(addons).some((id) => !ADDONS.some((a) => a.id === id));
-  if (Math.max(...perDay.values()) > MAX_HOURS_PER_DAY || badSlot || badAddon || unique.size !== slots.length) {
+  const hours = [...perDay.values()];
+  if (Math.max(...hours) > MAX_HOURS_PER_DAY || hours.reduce((a, h) => a + h, 0) > MAX_ORDER_HOURS || badSlot || badAddon || overlap) {
     return NextResponse.json({ error: "One of those slots can't be booked. Please pick again." }, { status: 400 });
   }
   // Never take money without a database to record it in, or hold slots nobody can pay for
@@ -70,7 +74,7 @@ export async function POST(req: Request) {
   const priced = slots.map((s) => {
     const court = COURTS.find((c) => c.id === s.courtId);
     if (!court) throw new Error("Unknown court");
-    return { ...s, court, price: priceForSlot(s.courtId, priceDay(s.date), s.startMinute, catalogue?.rates, catalogue?.promotions).price };
+    return { ...s, court, price: priceForRange(s.courtId, priceDay(s.date), s.startMinute, s.endMinute, catalogue?.rates, catalogue?.promotions) };
   });
   const courtSubtotal = priced.reduce((a, s) => a + s.price, 0);
   const addonLines = Object.entries(addons)
@@ -99,11 +103,11 @@ export async function POST(req: Request) {
     const { data: blocked, error: blockErr } = await db
       .from("court_blocks")
       .select("court_id, starts_at, ends_at")
-      .lt("starts_at", new Date(Math.max(...times) + VENUE.slotMinutes * 60_000).toISOString())
+      .lt("starts_at", new Date(Math.max(...priced.map((s) => endOf(s).getTime()))).toISOString())
       .gt("ends_at", new Date(Math.min(...times)).toISOString());
     if (blockErr) return NextResponse.json({ error: "Could not check the court schedule" }, { status: 500 });
     const closed = priced.find((s, i) =>
-      blocked.some((b) => b.court_id === s.courtId && Date.parse(b.starts_at) < times[i] + VENUE.slotMinutes * 60_000 && Date.parse(b.ends_at) > times[i]),
+      blocked.some((b) => b.court_id === s.courtId && Date.parse(b.starts_at) < endOf(s).getTime() && Date.parse(b.ends_at) > times[i]),
     );
     if (closed) return NextResponse.json({ error: `${closed.court.name} is closed at that time on ${closed.date}. Please pick another.` }, { status: 409 });
     const { data: cust, error: custErr } = await db
@@ -114,18 +118,19 @@ export async function POST(req: Request) {
     if (custErr) return NextResponse.json({ error: "Could not save customer" }, { status: 500 });
 
     const holdUntil = new Date(Date.now() + VENUE.holdMinutes * 60_000).toISOString();
+    // Each stretch gets its share of the discount, in centavos so they add up to exactly what was given
+    let cents = Math.min(totals.discount, courtSubtotal) * 100;
+    let left = courtSubtotal;
     const rows = priced.map((s, i) => {
-      // Split the discount in centavos so the rows add up to exactly the discount given
-      const cents = Math.min(totals.discount, courtSubtotal) * 100;
-      const each = Math.floor(cents / priced.length);
-      const share = Math.min(s.price, (i === 0 ? cents - each * (priced.length - 1) : each) / 100);
-      const starts = startOf(s);
+      const share = Math.min(s.price, left ? Math.round((cents * s.price) / left) / 100 : 0);
+      cents -= Math.round(share * 100);
+      left -= s.price;
       return {
         reference: priced.length > 1 ? `${reference}-${i + 1}` : reference,
         court_id: s.courtId,
         customer_id: cust.id,
-        starts_at: starts.toISOString(),
-        ends_at: new Date(starts.getTime() + VENUE.slotMinutes * 60_000).toISOString(),
+        starts_at: startOf(s).toISOString(),
+        ends_at: endOf(s).toISOString(),
         status: "held",
         hold_expires_at: holdUntil,
         subtotal: s.price,
@@ -159,13 +164,13 @@ export async function POST(req: Request) {
   // 2) Create the PayMongo checkout
   if (paymongoConfigured) {
     try {
-      // Repeats of the same court, hour and price become one line with a quantity
+      // Repeats of the same court, time and price become one line with a quantity
       const courtLines = new Map<string, { name: string; amount: number; quantity: number }>();
       for (const s of priced) {
-        const k = `${s.courtId}:${s.startMinute}:${s.price}`;
+        const k = `${s.courtId}:${s.startMinute}:${s.endMinute}:${s.price}`;
         const line = courtLines.get(k);
         if (line) line.quantity++;
-        else courtLines.set(k, { name: `${s.court.name} · ${minutesToLabel(s.startMinute)} · from ${s.date}`, amount: s.price, quantity: 1 });
+        else courtLines.set(k, { name: `${s.court.name} · ${rangeLabel(s.startMinute, s.endMinute)} · from ${s.date}`, amount: s.price, quantity: 1 });
       }
       const itemised = [
         ...courtLines.values(),

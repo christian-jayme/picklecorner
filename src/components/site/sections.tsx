@@ -270,6 +270,7 @@ export function Footer() {
           <a className="hover:text-cream" href={`mailto:${VENUE.email}`}>{VENUE.email}</a>
           <a className="hover:text-cream" href={VENUE.messenger}>Messenger</a>
           <a className="hover:text-cream" href={VENUE.instagram}>Instagram</a>
+          <Link className="hover:text-cream" href="/book/manage">Change a booking</Link>
           <Link className="hover:text-cream" href="/login">Staff login</Link>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { demoBusySlots } from "./availability";
 import { priceForSlot } from "./pricing";
 import type { StaffAccount } from "./staff";
+import type { Change } from "./slots";
 import { seeded, toISODate } from "./utils";
 import { CONTENT, COURTS, PROMOTIONS, PROMO_CODES, RATE_RULES, STANDARD_RATE_ID, type PromoCode, type Promotion, type RateRule } from "./venue";
 
@@ -15,11 +16,12 @@ export type BookingStatus = "confirmed" | "checked_in" | "no_show" | "cancelled"
 export type Method = "QR Ph" | "GCash" | "Maya" | "Card" | "Cash";
 
 export interface Booking {
-  id: string; // date|court|minute in the demo, the database id otherwise
+  id: string;
   reference: string;
   date: string;
   courtId: string;
   startMinute: number;
+  endMinute: number;
   name: string;
   mobile: string;
   method: Method | "Other";
@@ -75,6 +77,7 @@ function load() {
     state = raw ? { ...initial, ...JSON.parse(raw) } : initial;
     // Fill in fields added since this browser last saved
     if (!state.rates.some((r) => r.id === STANDARD_RATE_ID)) state = { ...state, rates: [...state.rates, ...RATE_RULES.filter((r) => r.id === STANDARD_RATE_ID)] };
+    state = { ...state, bookings: state.bookings.map((b) => ({ ...b, endMinute: b.endMinute ?? b.startMinute + 60 })) };
     state = { ...state, promoCodes: state.promoCodes.map((c) => ({ ...PROMO_CODES.find((d) => d.code === c.code && c.public === undefined), ...c })) };
   } catch {
     state = initial;
@@ -133,6 +136,7 @@ export function bookingsFor(date: Date, s: State): Booking[] {
       date: iso,
       courtId: slot.courtId,
       startMinute: slot.startMinute,
+      endMinute: slot.startMinute + 60,
       name: NAMES[Math.floor(rand() * NAMES.length)],
       mobile: "",
       method,
@@ -149,9 +153,9 @@ export function bookingsFor(date: Date, s: State): Booking[] {
 export const isActive = (b: Booking) => b.status !== "cancelled";
 export const isSale = (b: Booking) => b.status !== "cancelled" && b.status !== "blocked" && b.status !== "held";
 
-/** What's on a court at that hour. After a no-show the hour can be sold again, and the new booking wins. */
-export function slotAt(list: Booking[], courtId: string, startMinute: number) {
-  const here = list.filter((b) => b.courtId === courtId && b.startMinute === startMinute);
+/** What's on a court at that minute. After a no-show the time can be sold again, and the new booking wins. */
+export function slotAt(list: Booking[], courtId: string, minute: number) {
+  const here = list.filter((b) => b.courtId === courtId && b.startMinute <= minute && b.endMinute > minute);
   return here.find((b) => b.status !== "no_show") ?? here[0];
 }
 
@@ -162,6 +166,24 @@ export function addBookings(list: Booking[]) {
     const fresh = <T,>(map: Record<string, T>) => Object.fromEntries(Object.entries(map).filter(([id]) => !ids.has(id)));
     return { bookings: [...s.bookings.filter((b) => !ids.has(b.id)), ...list], statuses: fresh(s.statuses), handledBy: fresh(s.handledBy) };
   });
+}
+
+export const slotId = (b: { date: string; courtId: string; startMinute: number }, reference: string) => `${b.date}|${b.courtId}|${b.startMinute}|${reference}`;
+
+/** Applies a time change the way the database does: added time is its own entry, removed time comes off the old ones. */
+export function changeSample(run: Booking[], change: Change, from: number, to: number, extra: Pick<Booking, "method" | "source" | "by">) {
+  const first = run[0];
+  const end = run[run.length - 1].endMinute;
+  if (change.kind === "extend") {
+    const added = [{ startMinute: from, endMinute: first.startMinute, price: change.before }, { startMinute: end, endMinute: to, price: change.after }].filter((t) => t.startMinute < t.endMinute);
+    return addBookings(added.map((t) => ({ ...first, ...t, ...extra, id: slotId({ ...first, ...t }, first.reference), sample: false })));
+  }
+  addBookings(run.map((b, i) => {
+    const startMinute = Math.max(from, b.startMinute);
+    const endMinute = Math.min(to, b.endMinute);
+    if (startMinute >= endMinute) return { ...b, status: "cancelled", by: extra.by };
+    return { ...b, startMinute, endMinute, price: change.totals[i], by: extra.by };
+  }));
 }
 
 /** Count one use of a code. */

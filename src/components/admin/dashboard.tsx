@@ -5,11 +5,12 @@ import { ArrowRight } from "lucide-react";
 import { addDays } from "date-fns";
 import { useMemo, useState } from "react";
 import { isSale } from "@/lib/store";
-import { lastDays, sumRevenue, utilization } from "@/lib/metrics";
+import { courtHours, lastDays, sumRevenue, utilization } from "@/lib/metrics";
 import { formatPeso, minutesToLabel, toISODate } from "@/lib/utils";
 import { getCourt } from "@/lib/venue";
 import { Clock } from "./clock";
 import { RevenueBars } from "./charts";
+import { Refunds } from "./refunds";
 import { BookingsNotice, PageHead, Panel } from "./shell";
 import { useBookings } from "./use-bookings";
 
@@ -21,19 +22,20 @@ export function Dashboard() {
   const week = days.slice(-7);
   const minute = now.getHours() * 60 + now.getMinutes();
   const upcoming = today[0].sales
-    .filter((b) => isSale(b) && b.startMinute + 60 > minute)
+    .filter((b) => isSale(b) && b.endMinute > minute)
     .sort((a, b) => a.startMinute - b.startMinute)
     .slice(0, 8);
   const kpis = [
     { label: "Booked for today", value: sumRevenue(today), peso: true },
     { label: "Last 7 days", value: sumRevenue(week), peso: true },
-    { label: "Court-hours today", value: today[0].sales.length },
+    { label: "Court-hours today", value: courtHours(today[0].sales) },
     { label: "Courts full, last 7 days", value: Math.round(utilization(week) * 100), suffix: "%" },
   ];
   return (
     <>
       <PageHead title="Today at a glance"><Clock /></PageHead>
       <BookingsNotice ready={ready} error={error} retry={retry} />
+      <Refunds />
       {ready && <>
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {kpis.map((k) => (

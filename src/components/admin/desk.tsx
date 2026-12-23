@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Plus, Search, UserCheck } from "lucide-react
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { slotAt, type Booking } from "@/lib/store";
+import { rangeLabel, runOf, STEP } from "@/lib/slots";
 import { cn, minutesToLabel, toISODate } from "@/lib/utils";
 import { COURTS, VENUE, getCourt } from "@/lib/venue";
 import { SlotDrawer } from "./calendar";
@@ -32,21 +33,21 @@ function toVisits(list: Booking[], minute: number): Visit[] {
     .map((group) => {
       const slots = group.sort((a, b) => a.startMinute - b.startMinute);
       const waiting = slots.filter((b) => b.status === "confirmed");
-      const tab: Tab = waiting.some((b) => b.startMinute + 60 > minute) ? "expected" : slots.some((b) => b.status === "checked_in") ? "in" : "missed";
+      const tab: Tab = waiting.some((b) => b.endMinute > minute) ? "expected" : slots.some((b) => b.status === "checked_in") ? "in" : "missed";
       return { reference: slots[0].reference, name: slots[0].name, mobile: slots[0].mobile, slots, tab };
     })
     .sort((a, b) => a.slots[0].startMinute - b.slots[0].startMinute);
 }
 
-/** "Court Two, 6 PM – 8 PM", joining hours that run on. */
+/** "Court Two, 6 PM – 8:30 PM", joining times that run on. */
 function when(slots: Booking[]) {
   const runs: { courtId: string; from: number; to: number }[] = [];
   for (const b of slots) {
     const run = runs.find((r) => r.courtId === b.courtId && r.to === b.startMinute);
-    if (run) run.to += 60;
-    else runs.push({ courtId: b.courtId, from: b.startMinute, to: b.startMinute + 60 });
+    if (run) run.to = b.endMinute;
+    else runs.push({ courtId: b.courtId, from: b.startMinute, to: b.endMinute });
   }
-  return runs.map((r) => `${getCourt(r.courtId)?.name}, ${minutesToLabel(r.from)} – ${minutesToLabel(r.to)}`).join(" · ");
+  return runs.map((r) => `${getCourt(r.courtId)?.name}, ${rangeLabel(r.from, r.to)}`).join(" · ");
 }
 
 /** "L. Mendoza, S. Aquino and 3 more" */
@@ -69,7 +70,7 @@ export function FrontDesk() {
   }, []);
 
   const minute = now.getHours() * 60 + now.getMinutes();
-  const hour = Math.floor(minute / 60) * 60;
+  const slot = Math.floor(minute / STEP) * STEP;
   const { list, ready, error, retry } = useBookings(toISODate(now));
   const { saving, mark } = useBookingActions();
   const visits = toVisits(list, minute);
@@ -83,7 +84,7 @@ export function FrontDesk() {
   const here = visits.filter((v) => v.tab === "in").reverse();
   const missed = visits.filter((v) => v.tab === "missed").reverse();
   const missing = missed.map((v) => v.reference).join();
-  const late = expected.filter((v) => v.slots.some((b) => b.status === "confirmed" && b.startMinute < minute && b.startMinute + 60 > minute)).length;
+  const late = expected.filter((v) => v.slots.some((b) => b.status === "confirmed" && b.startMinute < minute && b.endMinute > minute)).length;
   const next = expected[0]?.slots.find((b) => b.status === "confirmed");
   const show = (t: Tab) => {
     setTab(t);
@@ -105,9 +106,9 @@ export function FrontDesk() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {COURTS.map((c) => {
           const at = (m: number) => slotAt(list, c.id, m);
-          const b = minute >= open ? at(hour) : undefined;
-          let until = hour + 60;
-          while (until < close && (b ? at(until)?.reference === b.reference : !at(until))) until += 60;
+          const b = minute >= open ? at(slot) : undefined;
+          let until = b ? runOf(list, b).at(-1)!.endMinute : slot + STEP;
+          while (!b && until < close && !at(until)) until += STEP;
           const state = minute < open ? { text: "Closed", cls: "text-muted", sub: `Opens at ${minutesToLabel(open)}` }
             : !b ? { text: "Free", cls: "text-success", sub: until >= close ? "Until closing" : `Until ${minutesToLabel(until)}` }
             : b.status === "blocked" ? { text: "Blocked", cls: "text-muted", sub: `Until ${minutesToLabel(until)}` }
@@ -119,7 +120,7 @@ export function FrontDesk() {
               <p className={cn("mt-2 truncate text-xl font-medium tracking-[-0.02em]", state.cls)}>{state.text}</p>
               <p className="mt-1 text-sm text-muted">{state.sub}</p>
               {minute >= open && (
-                <Button size="sm" variant="outline" className="mt-4 self-start" onClick={() => setSel({ courtId: c.id, m: hour })}>
+                <Button size="sm" variant="outline" className="mt-4 self-start" onClick={() => setSel({ courtId: c.id, m: slot })}>
                   {b ? "Details" : <><Plus className="h-4 w-4" /> Walk-in</>}
                 </Button>
               )}
