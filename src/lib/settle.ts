@@ -1,5 +1,5 @@
 import "server-only";
-import { findPaidPayment } from "./paymongo";
+import { findPayment } from "./payments";
 import { supabaseAdmin } from "./supabase/server";
 
 const METHODS = ["qrph", "gcash", "paymaya", "card"];
@@ -7,20 +7,20 @@ const METHODS = ["qrph", "gcash", "paymaya", "card"];
 export type Settled = { outcome: "paid" | "pending" | "taken"; group: string };
 
 /**
- * Asks PayMongo whether a checkout was paid and, if it was, confirms the booking. This is the ONLY
+ * Asks the payment provider whether a checkout was paid and, if it was, confirms the booking. This is the ONLY
  * place an online booking becomes "confirmed". The webhook and the page players return to both call
  * it, so it's safe to repeat. Returns null when the checkout isn't one of ours.
  */
 export async function settleCheckout(by: { session: string } | { group: string }): Promise<Settled | null> {
   const db = supabaseAdmin();
-  const query = db.from("payments").select("id, status, checkout_group, provider_checkout_id");
+  const query = db.from("payments").select("id, status, checkout_group, provider, provider_checkout_id");
   const { data: row, error } = await ("session" in by ? query.eq("provider_checkout_id", by.session) : query.eq("checkout_group", by.group)).maybeSingle();
   if (error) throw new Error(`Could not read the payment: ${error.message}`);
   if (!row?.provider_checkout_id) return null;
   const group: string = row.checkout_group;
 
   if (row.status === "pending") {
-    const paid = await findPaidPayment(row.provider_checkout_id);
+    const paid = await findPayment(row.provider, row.provider_checkout_id);
     if (!paid) return { outcome: "pending", group };
     const { error: payErr } = await db
       .from("payments")

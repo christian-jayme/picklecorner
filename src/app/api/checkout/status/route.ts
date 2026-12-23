@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { readOrder } from "@/lib/bookings";
-import { paymongoConfigured } from "@/lib/paymongo";
+import { paymentsConfigured } from "@/lib/payments";
 import { settleCheckout } from "@/lib/settle";
 import { supabaseConfigured } from "@/lib/supabase/server";
 
@@ -11,7 +11,7 @@ const answer = (body: object, status = 200) => NextResponse.json(body, { status,
 export async function GET(req: Request) {
   const order = z.uuid().safeParse(new URL(req.url).searchParams.get("order"));
   if (!order.success) return answer({ error: "Unknown order" }, 400);
-  if (!supabaseConfigured || !paymongoConfigured) return answer({ error: "Not set up" }, 503);
+  if (!supabaseConfigured || !paymentsConfigured) return answer({ error: "Not set up" }, 503);
   try {
     const done = await settleCheckout({ group: order.data });
     if (!done) return answer({ error: "Unknown order" }, 404);

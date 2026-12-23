@@ -171,10 +171,10 @@ export function SlotDrawer({ date, courtId, m, list, booking: current, onClose }
   };
   const cancel = () => {
     const refund = !demo && online;
-    if (window.confirm(refund ? "Cancel this booking and reopen the slot? You'll still need to refund the player in PayMongo." : "Cancel this booking and reopen the slot?")) mark(play, "cancelled", refund ? "Booking cancelled. Refund the player in PayMongo." : "Booking cancelled", onClose);
+    if (window.confirm(refund ? "Cancel this booking and reopen the slot? You'll still need to send the player their refund." : "Cancel this booking and reopen the slot?")) mark(play, "cancelled", refund ? "Booking cancelled. Send the player their refund." : "Booking cancelled", onClose);
   };
   const shorten = (plan: Change, from: number, to: number) => {
-    // Money from an online payment goes back through PayMongo, not the till
+    // Money from an online payment goes back through the payment provider, not the till
     const viaOnline = !demo && plan.kind === "shorten" && play.some((b, i) => b.source === "online" && plan.totals[i] < b.price);
     const done = viaOnline ? `Now ${rangeLabel(from, to)}. The refund is on the owner's dashboard.` : `Now ${rangeLabel(from, to)}. Give back ${formatPeso(plan.amount)}.`;
     change(play, plan, from, to, method, done, onClose);

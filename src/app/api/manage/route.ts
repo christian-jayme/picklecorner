@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { changeArgs, priceDay, readPlayerBookings } from "@/lib/bookings";
 import { readCatalogue } from "@/lib/catalogue";
-import { createCheckoutSession, paymongoConfigured } from "@/lib/paymongo";
+import { paymentsConfigured, startCheckout } from "@/lib/payments";
 import { planChange, rangeLabel, runOf } from "@/lib/slots";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 import { localMobile } from "@/lib/utils";
@@ -44,23 +44,23 @@ export async function POST(req: Request) {
     const db = supabaseAdmin();
     const args = { p_actor: null, ...changeArgs(play, input.from, input.to) };
 
-    if (!paymongoConfigured) return fail("Paying online isn't set up yet. Please message us and we'll add the time for you.", 503);
+    if (!paymentsConfigured) return fail("Paying online isn't set up yet. Please message us and we'll add the time for you.", 503);
     const { data: group, error } = await db.rpc("extend_play", { ...args, p_before: plan.before, p_after: plan.after, p_method: null, p_hold_minutes: VENUE.holdMinutes });
     if (error) return refused(error);
     const site = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin;
     try {
-      const session = await createCheckoutSession({
+      const { checkoutUrl, payment } = await startCheckout({
         reference: input.reference,
         lineItems: [{ name: `Added time · ${getCourt(booking.courtId)?.name} · ${booking.date}, now ${rangeLabel(input.from, input.to)}`, amount: plan.amount, quantity: 1 }],
         customer: { name: booking.name, phone: input.mobile },
         description: `PickleCorner booking ${input.reference}, added time`,
-        successUrl: `${site}/book/success?ref=${input.reference}&order=${group}`,
+        successUrl: `${site}/book/success?ref=${input.reference}&order=${group}&added=1`,
         cancelUrl: `${site}/book/manage?ref=${input.reference}`,
       });
       // Without this row the webhook can't match the payment, so don't send the player to pay
-      const { error: payErr } = await db.from("payments").insert({ checkout_group: group, provider_checkout_id: session.id, amount: plan.amount });
+      const { error: payErr } = await db.from("payments").insert({ checkout_group: group, ...payment, amount: plan.amount });
       if (payErr) throw new Error(`Could not record payment: ${payErr.message}`);
-      return NextResponse.json({ checkoutUrl: session.checkoutUrl });
+      return NextResponse.json({ checkoutUrl });
     } catch (e) {
       console.error(e);
       await db.from("bookings").update({ status: "cancelled" }).eq("checkout_group", group);

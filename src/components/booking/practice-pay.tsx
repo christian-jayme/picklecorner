@@ -7,7 +7,7 @@ import { cn, formatPeso } from "@/lib/utils";
 
 const METHODS = [["qrph", "QR Ph"], ["gcash", "GCash"], ["paymaya", "Maya"], ["card", "Card"]] as const;
 
-/** Stands in for PayMongo's hosted checkout while developing. */
+/** Stands in for the payment provider's checkout page while developing. */
 export function PracticePay({ id, reference, items, successUrl, cancelUrl }: {
   id: string;
   reference: string;

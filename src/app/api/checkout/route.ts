@@ -8,7 +8,7 @@ import { priceDay, slotStart } from "@/lib/bookings";
 import { computeTotals } from "@/lib/pricing";
 import { priceForRange, rangeLabel } from "@/lib/slots";
 import { bookingReference, localMobile } from "@/lib/utils";
-import { createCheckoutSession, paymongoConfigured } from "@/lib/paymongo";
+import { paymentsConfigured, startCheckout } from "@/lib/payments";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/supabase/server";
 
 const schema = z.object({
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "One of those slots can't be booked. Please pick again." }, { status: 400 });
   }
   // Never take money without a database to record it in, or hold slots nobody can pay for
-  if (paymongoConfigured !== supabaseConfigured) {
+  if (paymentsConfigured !== supabaseConfigured) {
     return NextResponse.json({ error: "Online booking isn't fully set up yet. Please contact the front desk." }, { status: 503 });
   }
 
@@ -161,8 +161,8 @@ export async function POST(req: Request) {
     }
   }
 
-  // 2) Create the PayMongo checkout
-  if (paymongoConfigured) {
+  // 2) Send the player to pay
+  if (paymentsConfigured) {
     try {
       // Repeats of the same court, time and price become one line with a quantity
       const courtLines = new Map<string, { name: string; amount: number; quantity: number }>();
@@ -181,7 +181,7 @@ export async function POST(req: Request) {
         totals.discount > 0
           ? [{ name: `Court booking ${reference} (${totals.promo?.code} applied)`, amount: totals.total, quantity: 1 }]
           : itemised;
-      const session = await createCheckoutSession({
+      const { checkoutUrl, payment } = await startCheckout({
         reference,
         lineItems,
         customer: { name: customer.name, email: customer.email || undefined, phone: customer.mobile },
@@ -193,10 +193,10 @@ export async function POST(req: Request) {
         // Without this row the webhook can't match the payment, so don't send the player to pay
         const { error: payErr } = await supabaseAdmin()
           .from("payments")
-          .insert({ checkout_group: group, provider_checkout_id: session.id, amount: totals.total });
+          .insert({ checkout_group: group, ...payment, amount: totals.total });
         if (payErr) throw new Error(`Could not record payment: ${payErr.message}`);
       }
-      return NextResponse.json({ mode: "live", reference, checkoutUrl: session.checkoutUrl, total: totals.total });
+      return NextResponse.json({ mode: "live", reference, checkoutUrl, total: totals.total });
     } catch (e) {
       console.error(e);
       if (supabaseConfigured) await supabaseAdmin().from("bookings").update({ status: "cancelled" }).eq("checkout_group", group);

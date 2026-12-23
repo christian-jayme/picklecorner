@@ -515,7 +515,7 @@ export function BookingFlow() {
                     </div>
                   ) : (
                     <p className="mt-8 rounded-xl hairline bg-surface p-6 text-muted">
-                      You&rsquo;ll choose QR Ph, GCash, Maya or card on PayMongo&rsquo;s secure page, then come straight back here.
+                      You&rsquo;ll choose QR Ph, GCash, Maya or card on a secure payment page, then come straight back here.
                     </p>
                   )}
                   <ul className="mt-8 space-y-2 text-sm text-muted">

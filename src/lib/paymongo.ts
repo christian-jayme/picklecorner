@@ -1,31 +1,17 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { createPracticeOrder, getPracticeOrder, isPracticeId, practicePay } from "./practice-pay";
+import type { CheckoutOptions, PaidPayment } from "./payments";
 
 /** PayMongo hosted checkout: https://docs.paymongo.com/docs/payment-channels-hosted-checkout */
 const API = "https://api.paymongo.com/v1";
 
-export const paymongoConfigured = Boolean(process.env.PAYMONGO_SECRET_KEY) || practicePay;
+export const paymongoConfigured = Boolean(process.env.PAYMONGO_SECRET_KEY);
 
 function authHeader() {
   return "Basic " + Buffer.from(`${process.env.PAYMONGO_SECRET_KEY}:`).toString("base64");
 }
 
-export interface LineItem {
-  name: string;
-  amount: number; // pesos
-  quantity: number;
-}
-
-export async function createCheckoutSession(opts: {
-  reference: string;
-  lineItems: LineItem[];
-  customer: { name: string; email?: string; phone: string };
-  successUrl: string;
-  cancelUrl: string;
-  description: string;
-}) {
-  if (practicePay) return createPracticeOrder({ reference: opts.reference, items: opts.lineItems, successUrl: opts.successUrl, cancelUrl: opts.cancelUrl });
+export async function createCheckoutSession(opts: CheckoutOptions) {
   const res = await fetch(`${API}/checkout_sessions`, {
     method: "POST",
     headers: { Authorization: authHeader(), "Content-Type": "application/json", Accept: "application/json" },
@@ -59,11 +45,7 @@ export async function createCheckoutSession(opts: {
 }
 
 /** The payment that cleared on a checkout, straight from PayMongo. Undefined while it's unpaid. */
-export async function findPaidPayment(sessionId: string) {
-  if (isPracticeId(sessionId)) {
-    const method = getPracticeOrder(sessionId)?.paidWith;
-    return method ? { id: sessionId, method, fee: null } : undefined;
-  }
+export async function findPaidPayment(sessionId: string): Promise<PaidPayment | undefined> {
   const res = await fetch(`${API}/checkout_sessions/${encodeURIComponent(sessionId)}`, { headers: { Authorization: authHeader(), Accept: "application/json" }, cache: "no-store" });
   if (!res.ok) throw new Error(`PayMongo lookup failed (${res.status}): ${await res.text()}`);
   const payments: { id: string; attributes?: { status?: string; fee?: number; source?: { type?: string } } }[] = (await res.json()).data?.attributes?.payments ?? [];
