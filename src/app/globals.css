@@ -1,26 +1,122 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --color-ink: #03060f;
+  --color-surface: #090f1c;
+  --color-surface-2: #0f1727;
+  --color-surface-3: #172134;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --color-cream: #f3f6fb;
+  --color-muted: #97a1b3;
+  --color-dim: #78839a;
+  --color-ball: #229dff;
+  --color-ball-deep: #0a6bff;
+  --color-indigo: #3733cf;
+  --color-indigo-soft: #6b68dc;
+  --color-court: #1f4d3a;
+  --color-success: #4ade80;
+  --color-danger: #f87171;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-geist-sans), sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+
+  --animate-shimmer: shimmer 2.2s linear infinite;
+
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  html {
+    background: var(--color-ink);
+    color-scheme: dark;
+  }
+  body {
+    background: var(--color-ink);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-ball);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ball);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a2e36 transparent;
+  }
+}
+
+/* Lenis smooth scroll */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+@layer components {
+  .display {
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+  }
+  .field {
+    width: 100%;
+    height: 3rem;
+    padding: 0 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line-strong);
+    background: var(--color-surface);
+    color: var(--color-cream);
+    transition: border-color 0.3s, background 0.3s;
+  }
+  .field:focus {
+    border-color: var(--color-ball);
+    background: var(--color-surface-2);
+    outline: none;
+  }
+  textarea.field {
+    height: auto;
+    padding-block: 0.75rem;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+  .hairline {
+    border: 1px solid var(--color-line);
+  }
+  .skeleton {
+    background: linear-gradient(90deg, #0f1727 0%, #20242b 50%, #0f1727 100%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+  /* Hairline grid that follows the page colour */
+  .page-grid {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--page-fg) 9%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--page-fg) 9%, transparent) 1px, transparent 1px);
+    background-size: 80px 80px;
+    background-position: center top;
+    /* Dissolves toward the four corners */
+    mask-image: radial-gradient(ellipse 72% 72% at center, #000 32%, transparent 92%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
