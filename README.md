@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<h1 align="center">PickleCorner</h1>
 
-## Getting Started
+<p align="center">
+  Court booking, online payments and an owner portal for a pickleball venue in the Philippines.
+</p>
 
-First, run the development server:
+<p align="center">
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white">
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-38BDF8?logo=tailwindcss&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres-3ECF8E?logo=supabase&logoColor=white">
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-3D-000000?logo=threedotjs&logoColor=white">
+</p>
+
+![Landing page with a 3D court and the hourly price](docs/screenshots/landing.png)
+
+Many local courts still take bookings by chat and check GCash screenshots by hand. PickleCorner is my take on fixing that: players pick a court and pay in one flow, a verified payment confirms the booking, and the owner runs prices, promos and staff from one place.
+
+## What it does
+
+**Players**
+- A scroll-driven landing page where a 3D court turns and the price changes with the time of day
+- Several courts and hours in one checkout, with weekly or fortnightly repeats
+- QR Ph, GCash, Maya and card through PayMongo
+- Voucher codes and add-ons such as paddle rental
+
+**Front desk**
+- Live view of which courts are free, in use or blocked
+- Check-in by name, mobile or booking reference, and walk-ins in one step
+
+**Owner / Manager**
+- Revenue, busiest hours and court usage
+- Rate categories by day, hour and court
+- Vouchers with usage limits and expiry dates, landing page content, staff accounts
+
+| Booking | Front desk |
+|---|---|
+| ![Choosing courts and hours](docs/screenshots/booking.png) | ![Front desk with court status and check-in list](docs/screenshots/front-desk.png) |
+| **Dashboard** | **Pricing** |
+| ![Revenue dashboard](docs/screenshots/dashboard.png) | ![Rate categories](docs/screenshots/pricing.png) |
+
+## Engineering notes
+
+- **No double bookings.** A Postgres exclusion constraint rejects overlapping bookings on a court, so two people paying at the same moment can't both get it. See [`0001_init.sql`](supabase/migrations/0001_init.sql).
+- **The server sets the price.** Checkout recalculates every total and never trusts the amount sent by the browser. See [`checkout/route.ts`](src/app/api/checkout/route.ts).
+- **Only a signed webhook confirms an online booking.** Signatures are checked in constant time, old events are rejected, and repeats are safe. See [`webhooks/paymongo/route.ts`](src/app/api/webhooks/paymongo/route.ts).
+- **Roles are enforced twice.** Pages check the signed-in role on the server, and row level security applies the same limits in the database. See [`auth.ts`](src/lib/auth.ts) and [`0002_staff_access.sql`](supabase/migrations/0002_staff_access.sql).
+
+## Run it
+
+You need Node.js 22 or later.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [localhost:3000](http://localhost:3000). With no keys set, the app runs in **demo mode**: sample bookings are kept in your browser, no real payment is taken, and [`/login`](http://localhost:3000/login) lets you choose a role.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+<details>
+<summary><b>Connect Supabase and PayMongo</b></summary>
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_staff_access.sql`, then `supabase/seed.sql`.
+2. Copy `.env.example` to `.env.local` and fill in the keys. Never commit that file.
+3. In Supabase, add your user under Authentication, then run the "First owner" SQL at the end of `0002_staff_access.sql`.
+4. In PayMongo, add a webhook for `checkout_session.payment.paid` that points to `/api/webhooks/paymongo`.
 
-## Learn More
+</details>
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/app          pages, server actions and API routes
+src/components   site, booking, admin and shared UI
+src/lib          pricing, availability, auth and payments
+supabase         database schema, access rules and seed data
+docs             user flows and screenshots
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Status
 
-## Deploy on Vercel
+In active development.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [x] Landing page, booking flow and owner portal
+- [x] Staff login with roles
+- [x] Database schema and access rules
+- [ ] Move the portal's bookings, prices and vouchers from demo data to the database
+- [ ] Test payments end to end with PayMongo
+- [ ] Email and SMS confirmations
+- [ ] Refunds and QR check-in
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+Designed and built by [Christian Jayme](https://github.com/christian-jayme).
