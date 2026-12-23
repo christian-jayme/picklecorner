@@ -64,7 +64,7 @@ Open [localhost:3000](http://localhost:3000). With no keys set, the app runs in 
 1. Create a Supabase project. In the SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_staff_access.sql`, `0003_catalogue.sql`, `0004_staff_bookings.sql`, `0005_change_times.sql` and `0006_shorten_on_the_day.sql`, then `supabase/seed.sql`.
 2. Copy `.env.example` to `.env.local` and fill in the keys. Never commit that file.
 3. In Supabase, add your user under Authentication, then run the "First owner" SQL at the end of `0002_staff_access.sql`.
-4. Add your PayMongo **test** secret key (`sk_test_…`) as `PAYMONGO_SECRET_KEY`. Test payments work on localhost without a webhook.
+4. Add your PayMongo **test** secret key (`sk_test_…`) as `PAYMONGO_SECRET_KEY`. Test payments work on localhost without a webhook. No account yet? Set `PAYMENTS_PRACTICE=1` for a practice payment page that only runs under `npm run dev`.
 5. Before going live, add a webhook in PayMongo for `checkout_session.payment.paid` that points to `/api/webhooks/paymongo`, and set `PAYMONGO_WEBHOOK_SECRET`.
 
 </details>
