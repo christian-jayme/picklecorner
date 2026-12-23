@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Development logs would otherwise print what staff submit, including new passwords
+  logging: { serverFunctions: false },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
