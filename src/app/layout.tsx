@@ -25,11 +25,15 @@ export const viewport: Viewport = {
   themeColor: "#03060f",
 };
 
+// Netlify's free plan pins a 64px badge to the bottom right. Phone action bars add this space to stay clear of it.
+const hostBadge = process.env.HOST_BADGE ? ({ "--host-badge": "4rem" } as React.CSSProperties) : undefined;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      style={hostBadge}
     >
       <body className="min-h-full flex flex-col">
         {children}

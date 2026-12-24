@@ -308,7 +308,7 @@ export function BookingFlow() {
   );
 
   return (
-    <div ref={top} className="mx-auto w-full max-w-6xl px-4 pb-36 pt-6 sm:px-6 lg:pb-20">
+    <div ref={top} className="mx-auto w-full max-w-6xl px-4 pb-[calc(9rem+var(--host-badge,0px))] pt-6 sm:px-6 lg:pb-20">
       <header className="mb-10 flex items-center justify-between">
         <Link href="/" aria-label="PickleCorner home"><Logo /></Link>
         <span className="flex items-center gap-4">
@@ -537,7 +537,7 @@ export function BookingFlow() {
             {tooMany && (
               <div className="mt-4"><ContactDesk>That&rsquo;s {minutes / 60} court-hours. We take up to {MAX_ORDER_HOURS} online, so please message us or call the front desk for a booking this big.</ContactDesk></div>
             )}
-            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-ink/90 p-4 backdrop-blur-xl lg:static lg:mt-4 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-ink/90 p-4 pb-[calc(1rem+var(--host-badge,0px))] backdrop-blur-xl lg:static lg:mt-4 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               <span className="flex-1 text-sm lg:hidden">
                 <span className="block text-xs text-muted">{minutes ? lengthLabel(minutes) : "Nothing picked"}{sessions > 1 && ` in ${sessions} sessions`}</span>
                 <span className="font-display text-xl font-semibold tracking-[-0.03em] tabular-nums">{formatPeso(totals.total)}</span>
