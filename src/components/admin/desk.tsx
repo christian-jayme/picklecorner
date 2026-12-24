@@ -1,8 +1,8 @@
 "use client";
 
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useMotionValueEvent, useScroll } from "motion/react";
 import { ChevronDown, ChevronRight, Plus, ScanLine, Search, UserCheck } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { slotAt, type Booking } from "@/lib/store";
 import { rangeLabel, runOf, STEP } from "@/lib/slots";
@@ -106,7 +106,7 @@ export function FrontDesk() {
       <BookingsNotice ready={ready} error={error} retry={retry} />
       {ready && <>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-2.5 min-[340px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {COURTS.map((c) => {
           const at = (m: number) => slotAt(list, c.id, m);
           const b = minute >= open ? at(slot) : undefined;
@@ -118,12 +118,14 @@ export function FrontDesk() {
             : b.status === "held" ? { text: "Being booked", cls: "text-muted", sub: "A player is paying online now" }
             : { text: b.name, cls: "", sub: `${b.status === "checked_in" ? "Playing" : b.status === "no_show" ? "No-show" : "Not here yet"} · until ${minutesToLabel(until)}` };
           return (
-            <Panel key={c.id} className="flex flex-col p-5">
-              <p className="text-sm text-muted">{c.name}</p>
-              <p className={cn("mt-2 truncate text-xl font-medium tracking-[-0.02em]", state.cls)}>{state.text}</p>
-              <p className="mt-1 text-sm text-muted">{state.sub}</p>
+            <Panel key={c.id} className="flex items-center justify-between gap-3 p-3.5 min-[340px]:flex-col min-[340px]:items-start sm:p-5">
+              <div className="w-full min-w-0">
+              <p className="text-[13px] text-muted sm:text-sm">{c.name}</p>
+              <p className={cn("mt-0.5 truncate text-lg sm:mt-2 sm:text-xl font-medium tracking-[-0.02em]", state.cls)}>{state.text}</p>
+              <p className="mt-0.5 text-[13px] leading-snug text-muted sm:mt-1 sm:text-sm">{state.sub}</p>
+              </div>
               {minute >= open && (
-                <Button size="sm" variant="outline" className="mt-4 self-start" onClick={() => setSel({ courtId: c.id, m: slot })}>
+                <Button size="sm" variant="outline" className="shrink-0 min-[340px]:mt-auto" onClick={() => setSel({ courtId: c.id, m: slot })}>
                   {b ? "Details" : <><Plus className="h-4 w-4" /> Walk-in</>}
                 </Button>
               )}
@@ -177,9 +179,8 @@ export function FrontDesk() {
           {!shown.length && <li className="py-8 text-center text-sm text-muted">{term ? "No booking today matches that. For another day, open Bookings." : tab === "expected" ? "Nobody left to check in today." : tab === "in" ? "Nobody has checked in yet." : "Everyone has arrived so far."}</li>}
         </ul>
       </Panel>
-      {/* On a phone the list is a long scroll away, so this stays under the thumb */}
-      <div className="h-20 sm:hidden" />
-      <Button size="lg" className="fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 h-14 rounded-2xl shadow-[0_12px_40px_rgb(0_0_0/0.6)] sm:hidden" onClick={() => setScan({})}><ScanLine className="h-5 w-5" /> Scan ticket</Button>
+      <div className="h-[calc(5rem+var(--host-badge,0px))] sm:hidden" />
+      <ScanFab onClick={() => setScan({})} />
       </>}
 
       <AnimatePresence>
@@ -187,6 +188,34 @@ export function FrontDesk() {
         {scan && <ScanTicket key="scan" {...scan} today={toISODate(now)} minute={minute} onClose={() => setScan(null)} />}
       </AnimatePresence>
     </>
+  );
+}
+
+/** Phones only: steps aside while reading down the page, comes back on the way up. */
+function ScanFab({ onClick }: { onClick: () => void }) {
+  const { scrollY } = useScroll();
+  const [away, setAway] = useState(false);
+  const from = useRef(0);
+  useMotionValueEvent(scrollY, "change", (y) => {
+    // iOS overshoots both ends of the page and springs back, which is not the user changing direction
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const at = Math.min(Math.max(y, 0), max);
+    if (at < 8) setAway(false);
+    else if (Math.abs(at - from.current) < 8) return;
+    else setAway(at > from.current);
+    from.current = at;
+  });
+  return (
+    <button
+      aria-label="Scan ticket"
+      onClick={onClick}
+      className={cn(
+        "fixed bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--host-badge,0px))] right-4 z-40 grid h-15 w-15 cursor-pointer place-items-center rounded-full bg-ball text-ink shadow-[0_12px_32px_rgb(0_0_0/0.55)] transition duration-300 ease-(--ease-out-expo) active:scale-95 motion-reduce:transition-none sm:hidden",
+        away && "pointer-events-none translate-y-6 scale-50 opacity-0 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:scale-100 focus-visible:opacity-100",
+      )}
+    >
+      <ScanLine className="h-6 w-6" />
+    </button>
   );
 }
 
